@@ -1,0 +1,49 @@
+name: Build SAMP 2.10 APK
+
+on:
+  push:
+    branches: [ GTA-2.10 ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK 26.2.11394342 and Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.2.11394342" "cmake;3.22.1"
+
+      - name: Create signing keystore expected by app/build.gradle
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/../keys"
+          keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/../keys/new.jks" \
+            -storepass 123123 -keypass 123123 -alias key0 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=SAMP, OU=Dev, O=Dev, L=HN, S=HN, C=VN"
+
+      - name: Patch minSdk for BlueStacks N32 (Android 7.1)
+        run: sed -i 's/minSdk 26/minSdk 24/' app/build.gradle
+
+      - name: Build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: samp-2.10-apk
+          path: app/build/outputs/apk/debug/*.apk
