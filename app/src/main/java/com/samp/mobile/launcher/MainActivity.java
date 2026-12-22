@@ -93,6 +93,10 @@ public class MainActivity extends AppCompatActivity {
         return mFavoriteServersList;
     }
 
+    public void refreshFavoriteServers() {
+        // Đã khóa chỉ 1 server ViceRP-VN
+    }
+
     public static void hideKeyboard(Activity activity) {
         InputMethodManager inputManager = (InputMethodManager) activity
                 .getSystemService(Context.INPUT_METHOD_SERVICE);
