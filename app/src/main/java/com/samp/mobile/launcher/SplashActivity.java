@@ -133,6 +133,7 @@ public class SplashActivity extends AppCompatActivity {
 
         ConstraintLayout gpuLayout = findViewById(R.id.gpu);
         GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
+        mGlSurfaceView.setEGLContextClientVersion(2);
         mGlSurfaceView.setRenderer(mGlRenderer);
         gpuLayout.addView(mGlSurfaceView);
     }
