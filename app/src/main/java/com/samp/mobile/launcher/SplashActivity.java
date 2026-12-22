@@ -78,7 +78,7 @@ public class SplashActivity extends AppCompatActivity {
         setContentView(R.layout.activity_splash);
 
         Config.currentContext = this;
-        getSharedPreferences(getPackageName(), MODE_PRIVATE)
+        prefs = getSharedPreferences(getPackageName(), MODE_PRIVATE);
         builder = new AlertDialog.Builder(this);
 
         if (!Util.isNetworkConnected(Config.currentContext)) {
@@ -314,7 +314,7 @@ public class SplashActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (prefs == null) {
-            getSharedPreferences(getPackageName(), MODE_PRIVATE)
+            prefs = getSharedPreferences(getPackageName(), MODE_PRIVATE);
         }
         if (prefs.getBoolean("firstrun", true)) {
             new SharedPreferenceCore().setInt(getApplicationContext(), "FPS_LIMIT", 60);
