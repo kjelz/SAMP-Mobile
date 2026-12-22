@@ -54,7 +54,7 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <Switch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/keyboard_switch"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -62,7 +62,7 @@
                     android:textColor="#1B2435"
                     android:textSize="13sp" />
 
-                <Switch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/voice_switch"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -70,7 +70,7 @@
                     android:textColor="#1B2435"
                     android:textSize="13sp" />
 
-                <Switch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/fps_switch"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -78,7 +78,7 @@
                     android:textColor="#1B2435"
                     android:textSize="13sp" />
 
-                <Switch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/modify_switch"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
@@ -86,7 +86,7 @@
                     android:textColor="#1B2435"
                     android:textSize="13sp" />
 
-                <Switch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/monet_switch"
                     android:layout_width="match_parent"
                     android:layout_height="42dp"
