@@ -24,6 +24,73 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-34" "build-tools;34.0.0" "ndk;26.2.11394342" "cmake;3.22.1"
 
+      - name: Fix C++ #include casing for Linux
+        run: |
+          python3 - << 'PY'
+          import os, re
+          root = "app/src/main/cpp"
+          inc_roots = [
+              "app/src/main/cpp/opus/include",
+              "app/src/main/cpp/samp",
+              "app/src/main/cpp/samp/util",
+              "app/src/main/cpp/samp/vendor/armhook",
+              "app/src/main/cpp/samp/vendor/imgui",
+              "app/src/main/cpp/samp/vendor",
+              "app/src/main/cpp/samp/game/RW",
+              "app/src/main/cpp/samp/game/Core",
+          ]
+          def resolve_ci(base, rel):
+              cur = base
+              out = []
+              for part in rel.replace("\\", "/").split("/"):
+                  if part in ("", "."):
+                      continue
+                  if part == "..":
+                      cur = os.path.dirname(cur)
+                      out.append("..")
+                      continue
+                  try:
+                      entries = os.listdir(cur)
+                  except OSError:
+                      return None
+                  if part in entries:
+                      cur = os.path.join(cur, part)
+                      out.append(part)
+                  else:
+                      m = [e for e in entries if e.lower() == part.lower()]
+                      if len(m) == 1:
+                          cur = os.path.join(cur, m[0])
+                          out.append(m[0])
+                      else:
+                          return None
+              return "/".join(out) if os.path.isfile(cur) else None
+
+          pat = re.compile(r'(#\s*include\s*")([^"]+)(")')
+          fixed = 0
+          for d, _, files in os.walk(root):
+              for f in files:
+                  if not f.endswith((".c", ".cc", ".cpp", ".h", ".hpp")):
+                      continue
+                  p = os.path.join(d, f)
+                  txt = open(p, "r", encoding="utf-8", errors="ignore").read()
+                  def repl(m):
+                      nonlocal fixed
+                      inc = m.group(2).replace("\\", "/")
+                      if os.path.isfile(os.path.join(d, inc)) or any(os.path.isfile(os.path.join(r, inc)) for r in inc_roots):
+                          return m.group(0)
+                      for b in [d] + inc_roots:
+                          r = resolve_ci(b, inc)
+                          if r and r != inc:
+                              print(f"{p}: {inc} -> {r}")
+                              fixed += 1
+                              return m.group(1) + r + m.group(3)
+                      return m.group(0)
+                  new_txt = pat.sub(repl, txt)
+                  if new_txt != txt:
+                      open(p, "w", encoding="utf-8").write(new_txt)
+          print(f"Total fixed includes: {fixed}")
+          PY
+
       - name: Create signing keystore expected by app/build.gradle
         run: |
           mkdir -p "$GITHUB_WORKSPACE/../keys"
