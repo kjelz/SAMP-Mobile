@@ -45,6 +45,8 @@ import java.util.ArrayList;
 @Obfuscate
 public class UpdateService extends Service {
 
+    private static final int MAX_FILE_RETRIES = 3;
+
     Messenger mMessenger;
     Messenger mActivityMessenger;
     IncomingHandler mInHandler;
@@ -53,15 +55,17 @@ public class UpdateService extends Service {
     public UpdateActivity.UpdateStatus mUpdateStatus = UpdateActivity.UpdateStatus.Undefined;
 
     public boolean mDownloadingStatus = false;
+    private boolean mLastDownloadFailed = false;
 
     public long mUpdateGameDataSize = 0;
     public long mUpdateGameDataSizeUpdated = 0;
     public String mUpdateGameURL = "";
     public int mUpdateVersion;
 
-    public ArrayList<String> mUpdateFiles;
-    public ArrayList<String> mUpdateFilesName;
-    public ArrayList<Long> mUpdateFilesSize;
+    public ArrayList<String> mUpdateFiles = new ArrayList<>();
+    public ArrayList<String> mUpdateFilesName = new ArrayList<>();
+    public ArrayList<Long> mUpdateFilesSize = new ArrayList<>();
+    public ArrayList<String> mUpdateFilesUrl = new ArrayList<>();
 
     public int mGpuType = 0;
 
@@ -70,7 +74,11 @@ public class UpdateService extends Service {
         super.onCreate();
         HandlerThread handlerThread = new HandlerThread("ServiceStartArguments", 10);
         handlerThread.start();
-        PRDownloader.initialize(getApplicationContext(), PRDownloaderConfig.newBuilder().setDatabaseEnabled(true).setReadTimeout(30000).setConnectTimeout(30000).build());
+        PRDownloader.initialize(getApplicationContext(), PRDownloaderConfig.newBuilder()
+                .setDatabaseEnabled(true)
+                .setReadTimeout(30000)
+                .setConnectTimeout(30000)
+                .build());
         mInHandler = new IncomingHandler(handlerThread.getLooper());
         mMessenger = new Messenger(mInHandler);
     }
@@ -88,8 +96,7 @@ public class UpdateService extends Service {
         @Override
         public void handleMessage(Message msg) {
             mActivityMessenger = msg.replyTo;
-            Message obtain = null;
-            Messenger messenger = null;
+            Message obtain;
             if (msg.what == 0) {
                 mGpuType = msg.getData().getInt("gputype");
                 if (mGpuType == 0) {
@@ -104,22 +111,24 @@ public class UpdateService extends Service {
             } else if (msg.what == 4) {
                 obtain = Message.obtain(mInHandler, 4);
                 obtain.getData().putString("status", mUpdateStatus.name());
-                UpdateService updateService = UpdateService.this;
-                obtain.replyTo = updateService.mMessenger;
-                messenger = updateService.mActivityMessenger;
-                try {
-                    messenger.send(obtain);
-                } catch (RemoteException e5) {
-                    e5.printStackTrace();
+                obtain.replyTo = mMessenger;
+                if (mActivityMessenger != null) {
+                    try {
+                        mActivityMessenger.send(obtain);
+                    } catch (RemoteException e5) {
+                        e5.printStackTrace();
+                    }
                 }
             } else if (msg.what == 5) {
                 obtain = Message.obtain(mInHandler, 5);
                 obtain.getData().putString("status", mGameStatus.name());
                 obtain.replyTo = mMessenger;
-                try {
-                    mActivityMessenger.send(obtain);
-                } catch (RemoteException e5) {
-                    e5.printStackTrace();
+                if (mActivityMessenger != null) {
+                    try {
+                        mActivityMessenger.send(obtain);
+                    } catch (RemoteException e5) {
+                        e5.printStackTrace();
+                    }
                 }
             } else if (msg.what == 7) {
                 mGpuType = msg.getData().getInt("gputype");
@@ -141,6 +150,7 @@ public class UpdateService extends Service {
                     mUpdateFiles = new ArrayList<>();
                     mUpdateFilesName = new ArrayList<>();
                     mUpdateFilesSize = new ArrayList<>();
+                    mUpdateFilesUrl = new ArrayList<>();
                     mUpdateGameDataSize = 0;
 
                     JSONObject jSONObject = new JSONObject(response).getJSONObject("client_config");
@@ -204,10 +214,10 @@ public class UpdateService extends Service {
                     reader = new BufferedReader(new InputStreamReader(stream));
 
                     StringBuffer buffer = new StringBuffer();
-                    String line = "";
+                    String line;
 
                     while ((line = reader.readLine()) != null) {
-                        buffer.append(line + "\n");
+                        buffer.append(line).append("\n");
                     }
 
                     Util.responseFiles = buffer.toString();
@@ -241,40 +251,40 @@ public class UpdateService extends Service {
         JSONObject jsonObject = new JSONObject(Util.responseFiles);
         JSONArray jsonArray = jsonObject.getJSONArray("files");
         Log.d("x1y2z", "Length: " + jsonArray.length());
-        for (int i = 0; i < jsonArray.length(); i++) {
-            FilesData fileData = new FilesData(
-                    jsonArray.getJSONObject(i).getString("name"),
-                    jsonArray.getJSONObject(i).getLong("size"),
-                    jsonArray.getJSONObject(i).getString("path"),
-                    jsonArray.getJSONObject(i).getString("url")
-            );
-            if (!fileData.getName().equals("samp_log.txt") && !fileData.getName().equals("svlog.txt") && !fileData.getName().equals("gtasatelem.set")) {
-                if (!fileData.getName().equals("GTASAMP10.b") && !fileData.getName().equals(".htaccess")) {
-                    if (!fileData.getName().equals("gta_sa.set")) {
-                        if (!fileData.getName().equals("settings.ini")) {
-                            String str = getExternalFilesDir(null) + "/";
-                            File file = new File(str + fileData.getPath());
-                            if (!file.exists() || file.length() != fileData.getSize()) {
-                                if (!fileData.getPath().contains("player") && !fileData.getPath().contains("playerhi") && !fileData.getPath().contains("menu") && !fileData.getPath().contains("samp")) {
-                                    if ((fileData.getPath().contains(".dxt.") && mGpuType != 1))
-                                        continue;
-                                    else if ((fileData.getPath().contains(".etc.") && mGpuType != 2))
-                                        continue;
-                                    else if ((fileData.getPath().contains(".pvr.") && mGpuType != 3))
-                                        continue;
-                                }
+        File baseDir = getExternalFilesDir(null);
+        String basePath = (baseDir != null ? baseDir.getAbsolutePath() : "") + "/";
 
-                                mUpdateFiles.add(fileData.getPath());
-                                Log.d("x1y2z", "File name: " + fileData.getName());
-                                mUpdateFilesName.add(fileData.getName());
-                                Log.d("x1y2z", "File path: " + fileData.getPath());
-                                mUpdateFilesSize.add(fileData.getSize());
-                                mUpdateGameDataSize = mUpdateGameDataSize + fileData.getSize();
-                                Log.d("x1y2z", "File size: " + fileData.getSize());
-                            }
-                            Log.d("x1y2z", "Data size: " + mUpdateGameDataSize);
-                        }
+        for (int i = 0; i < jsonArray.length(); i++) {
+            JSONObject obj = jsonArray.getJSONObject(i);
+            FilesData fileData = new FilesData(
+                    obj.getString("name"),
+                    obj.getLong("size"),
+                    obj.getString("path"),
+                    obj.getString("url")
+            );
+            String name = fileData.getName();
+            if (!name.equals("samp_log.txt") && !name.equals("svlog.txt") && !name.equals("gtasatelem.set")
+                    && !name.equals("GTASAMP10.b") && !name.equals(".htaccess")
+                    && !name.equals("gta_sa.set") && !name.equals("settings.ini")) {
+
+                File file = new File(basePath + fileData.getPath());
+                if (!file.exists() || file.length() != fileData.getSize()) {
+                    String path = fileData.getPath();
+                    if (!path.contains("player") && !path.contains("playerhi") && !path.contains("menu") && !path.contains("samp")) {
+                        if (path.contains(".dxt.") && mGpuType != 1)
+                            continue;
+                        else if (path.contains(".etc.") && mGpuType != 2)
+                            continue;
+                        else if (path.contains(".pvr.") && mGpuType != 3)
+                            continue;
                     }
+
+                    mUpdateFiles.add(path);
+                    mUpdateFilesName.add(name);
+                    mUpdateFilesSize.add(fileData.getSize());
+                    mUpdateFilesUrl.add(fileData.getUrl());
+                    mUpdateGameDataSize = mUpdateGameDataSize + fileData.getSize();
+                    Log.d("x1y2z", "File queued: " + path + " (" + fileData.getSize() + ")");
                 }
             }
         }
@@ -302,7 +312,7 @@ public class UpdateService extends Service {
     }
 
     public void startGameUpdateChecking() {
-        if (!mUpdateFiles.isEmpty()) {
+        if (mUpdateFiles != null && !mUpdateFiles.isEmpty()) {
             setUpdateStatus(UpdateActivity.UpdateStatus.DownloadGameData);
             startDataUpdating();
             return;
@@ -338,88 +348,134 @@ public class UpdateService extends Service {
         }
     }
 
+    private String buildFileUrl(String relPath, String directUrl) {
+        if (directUrl != null && !directUrl.isEmpty()) {
+            return directUrl;
+        }
+        String base = Config.R2_FILES_BASE_URL;
+        if (!base.endsWith("/")) {
+            base = base + "/";
+        }
+        return base + relPath;
+    }
+
     public void startDataUpdating() {
-        ArrayList arrayList = new ArrayList(mUpdateFiles);
-        ArrayList arrayList1 = new ArrayList(mUpdateFilesName);
-        ArrayList arrayList2 = new ArrayList(mUpdateFilesSize);
+        ArrayList<String> filesPath = new ArrayList<>(mUpdateFiles);
+        ArrayList<String> filesName = new ArrayList<>(mUpdateFilesName);
+        ArrayList<Long> filesSize = new ArrayList<>(mUpdateFilesSize);
+        ArrayList<String> filesUrl = new ArrayList<>(mUpdateFilesUrl);
         mUpdateFiles.clear();
         mUpdateFilesName.clear();
         mUpdateFilesSize.clear();
-        Ref.IntRef intRef = new Ref.IntRef();
-        intRef.element = 0;
-        Ref.LongRef longRef1 = new Ref.LongRef();
-        longRef1.element = 0;
-        while (intRef.element < arrayList.size()) {
-            mDownloadingStatus = true;
+        mUpdateFilesUrl.clear();
 
-            String string = getExternalFilesDir(null) + "/" + arrayList.get(intRef.element);
+        int totalCount = filesPath.size();
+        Ref.LongRef downloadedTotal = new Ref.LongRef();
+        downloadedTotal.element = 0;
 
-            File file = new File(string);
-            if (file.getParentFile() != null) {
-                file.getParentFile().mkdirs();
+        File baseDir = getExternalFilesDir(null);
+        String basePath = (baseDir != null ? baseDir.getAbsolutePath() : "") + "/";
+
+        for (int i = 0; i < totalCount; i++) {
+            final int index = i;
+            final String relPath = filesPath.get(index);
+            final String fileName = index < filesName.size() ? filesName.get(index) : new File(relPath).getName();
+            final long fileSize = index < filesSize.size() ? filesSize.get(index) : 0L;
+            final String url = buildFileUrl(relPath, index < filesUrl.size() ? filesUrl.get(index) : "");
+
+            File file = new File(basePath + relPath);
+            File parentDir = file.getParentFile();
+            if (parentDir != null && !parentDir.exists()) {
+                parentDir.mkdirs();
             }
-            if (file.exists()) {
-                file.delete();
-            }
+            String dirPath = parentDir != null ? parentDir.getAbsolutePath() : basePath;
 
-            Ref.LongRef longRef = new Ref.LongRef();
-            longRef.element = System.currentTimeMillis();
+            boolean succeeded = false;
+            for (int attempt = 1; attempt <= MAX_FILE_RETRIES; attempt++) {
+                if (file.exists()) {
+                    file.delete();
+                }
 
-            Log.d("x1y2z", "startDataUpdating " + mUpdateGameDataSize + " " + mUpdateGameDataSizeUpdated);
+                Ref.LongRef lastProgressTime = new Ref.LongRef();
+                lastProgressTime.element = System.currentTimeMillis();
 
-            mDownloadingStatus = true;
-            PRDownloader.download(
-                    Config.R2_FILES_BASE_URL + arrayList.get(intRef.element),
-                    string.replace(arrayList1.get(intRef.element).toString(), ""),
-                    String.valueOf(arrayList1.get(intRef.element))
-            ).build().setOnStartOrResumeListener(null).setOnPauseListener(null).setOnCancelListener(null).setOnProgressListener(new OnProgressListener() {
-                @Override
-                public void onProgress(Progress progress) {
-                    mDownloadingStatus = true;
-                    if (System.currentTimeMillis() - longRef.element > 100) {
-                        longRef.element = System.currentTimeMillis();
-                        Message obtain = Message.obtain(mInHandler, 4);
-                        obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGameData.name());
-                        obtain.getData().putBoolean("withProgress", true);
-                        obtain.getData().putLong("current", longRef1.element + progress.currentBytes);
-                        obtain.getData().putLong("total", mUpdateGameDataSize);
-                        obtain.getData().putString("filename", (String) arrayList1.get(intRef.element));
-                        obtain.getData().putLong("totalfiles", arrayList.size());
-                        obtain.getData().putLong("currentfile", intRef.element);
-                        if (mActivityMessenger != null) {
-                            try {
-                                mActivityMessenger.send(obtain);
-                            } catch (RemoteException e) {
-                                e.printStackTrace();
+                Log.d("x1y2z", "startDataUpdating [" + (index + 1) + "/" + totalCount + "] try " + attempt + ": " + url);
+
+                mDownloadingStatus = true;
+                mLastDownloadFailed = false;
+
+                PRDownloader.download(url, dirPath, fileName)
+                        .build()
+                        .setOnStartOrResumeListener(null)
+                        .setOnPauseListener(null)
+                        .setOnCancelListener(null)
+                        .setOnProgressListener(new OnProgressListener() {
+                            @Override
+                            public void onProgress(Progress progress) {
+                                mDownloadingStatus = true;
+                                if (System.currentTimeMillis() - lastProgressTime.element > 100) {
+                                    lastProgressTime.element = System.currentTimeMillis();
+                                    Message obtain = Message.obtain(mInHandler, 4);
+                                    obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGameData.name());
+                                    obtain.getData().putBoolean("withProgress", true);
+                                    obtain.getData().putLong("current", downloadedTotal.element + progress.currentBytes);
+                                    obtain.getData().putLong("total", mUpdateGameDataSize);
+                                    obtain.getData().putString("filename", fileName);
+                                    obtain.getData().putLong("totalfiles", totalCount);
+                                    obtain.getData().putLong("currentfile", index);
+                                    if (mActivityMessenger != null) {
+                                        try {
+                                            mActivityMessenger.send(obtain);
+                                        } catch (RemoteException e) {
+                                            e.printStackTrace();
+                                        }
+                                    }
+                                }
                             }
-                        }
+                        }).start(new OnDownloadListener() {
+                            @Override
+                            public void onDownloadComplete() {
+                                downloadedTotal.element += fileSize;
+                                mLastDownloadFailed = false;
+                                mDownloadingStatus = false;
+                                Log.d("x1y2z", "completed: " + relPath);
+                            }
+
+                            @Override
+                            public void onError(Error error) {
+                                mLastDownloadFailed = true;
+                                mDownloadingStatus = false;
+                                Log.e("x1y2z", "error downloadgamedata url=" + url
+                                        + " serverErr=" + error.isServerError()
+                                        + " connErr=" + error.isConnectionError()
+                                        + " code=" + error.getResponseCode()
+                                        + " msg=" + error.getServerErrorMessage());
+                            }
+                        });
+
+                do {
+                    try {
+                        Thread.sleep(30);
+                    } catch (InterruptedException e) {
+                        e.printStackTrace();
                     }
-                }
-            }).start(new OnDownloadListener() {
-                @Override
-                public void onDownloadComplete() {
-                    mDownloadingStatus = false;
-                    longRef1.element += (long) arrayList2.get(intRef.element);
-                    Log.d("x1y2z", "completed");
+                } while (mDownloadingStatus);
+
+                if (!mLastDownloadFailed) {
+                    succeeded = true;
+                    break;
                 }
 
-                @Override
-                public void onError(Error error) {
-                    mDownloadingStatus = false;
-                    mUpdateFiles.add(String.valueOf(arrayList.get(intRef.element)));
-                    Log.d("x1y2z", "error downloadgamedata");
-                }
-            });
-
-            do {
                 try {
-                    Thread.sleep(30);
+                    Thread.sleep(500);
                 } catch (InterruptedException e) {
                     e.printStackTrace();
                 }
-            } while (mDownloadingStatus);
+            }
 
-            intRef.element++;
+            if (!succeeded) {
+                Log.e("x1y2z", "FAILED after " + MAX_FILE_RETRIES + " retries: " + relPath);
+            }
         }
 
         mDownloadingStatus = false;
@@ -442,6 +498,9 @@ public class UpdateService extends Service {
         mDownloadingStatus = true;
 
         File file = new File(getExternalFilesDir(null) + "/download/update.apk");
+        if (file.getParentFile() != null && !file.getParentFile().exists()) {
+            file.getParentFile().mkdirs();
+        }
         if (file.exists()) {
             file.delete();
         }
@@ -450,55 +509,59 @@ public class UpdateService extends Service {
         longRef.element = System.currentTimeMillis();
 
         mDownloadingStatus = true;
-        PRDownloader.download(mUpdateGameURL, getExternalFilesDir(null) + "/download", "update.apk").build().setOnStartOrResumeListener(null).setOnPauseListener(null).setOnCancelListener(null).setOnProgressListener(new OnProgressListener() {
-            @Override
-            public void onProgress(Progress progress) {
-                mDownloadingStatus = true;
-                if (System.currentTimeMillis() - longRef.element > 100) {
-                    longRef.element = System.currentTimeMillis();
-                    Message obtain = Message.obtain(mInHandler, 4);
-                    obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGame.name());
-                    obtain.getData().putBoolean("withProgress", true);
-                    obtain.getData().putLong("current", progress.currentBytes);
-                    obtain.getData().putLong("total", progress.totalBytes);
-                    obtain.getData().putString("filename", "update.apk");
-                    obtain.getData().putLong("totalfiles", 1);
-                    obtain.getData().putLong("currentfile", 1);
-                    if (mActivityMessenger != null) {
-                        try {
-                            mActivityMessenger.send(obtain);
-                        } catch (RemoteException e) {
-                            e.printStackTrace();
+        PRDownloader.download(mUpdateGameURL, getExternalFilesDir(null) + "/download", "update.apk")
+                .build()
+                .setOnStartOrResumeListener(null)
+                .setOnPauseListener(null)
+                .setOnCancelListener(null)
+                .setOnProgressListener(new OnProgressListener() {
+                    @Override
+                    public void onProgress(Progress progress) {
+                        mDownloadingStatus = true;
+                        if (System.currentTimeMillis() - longRef.element > 100) {
+                            longRef.element = System.currentTimeMillis();
+                            Message obtain = Message.obtain(mInHandler, 4);
+                            obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGame.name());
+                            obtain.getData().putBoolean("withProgress", true);
+                            obtain.getData().putLong("current", progress.currentBytes);
+                            obtain.getData().putLong("total", progress.totalBytes);
+                            obtain.getData().putString("filename", "update.apk");
+                            obtain.getData().putLong("totalfiles", 1);
+                            obtain.getData().putLong("currentfile", 1);
+                            if (mActivityMessenger != null) {
+                                try {
+                                    mActivityMessenger.send(obtain);
+                                } catch (RemoteException e) {
+                                    e.printStackTrace();
+                                }
+                            }
                         }
                     }
-                }
-            }
-        }).start(new OnDownloadListener() {
-            @Override
-            public void onDownloadComplete() {
-                Message obtain = Message.obtain(UpdateService.this.mInHandler, 2);
-                obtain.getData().putBoolean("status", true);
-                obtain.getData().putString("apkPath", file.getAbsolutePath());
-                obtain.replyTo = mMessenger;
-                if (mActivityMessenger != null) {
-                    try {
-                        mActivityMessenger.send(obtain);
-                    } catch (RemoteException e5) {
-                        e5.printStackTrace();
+                }).start(new OnDownloadListener() {
+                    @Override
+                    public void onDownloadComplete() {
+                        Message obtain = Message.obtain(UpdateService.this.mInHandler, 2);
+                        obtain.getData().putBoolean("status", true);
+                        obtain.getData().putString("apkPath", file.getAbsolutePath());
+                        obtain.replyTo = mMessenger;
+                        if (mActivityMessenger != null) {
+                            try {
+                                mActivityMessenger.send(obtain);
+                            } catch (RemoteException e5) {
+                                e5.printStackTrace();
+                            }
+                        }
+                        setUpdateStatus(UpdateActivity.UpdateStatus.Undefined);
+                        mDownloadingStatus = false;
+                        Log.d("x1y2z", "completed");
                     }
-                }
-                setUpdateStatus(UpdateActivity.UpdateStatus.Undefined);
-                mDownloadingStatus = false;
-                Log.d("x1y2z", "completed");
-            }
 
-            @Override
-            public void onError(Error error) {
-                mDownloadingStatus = false;
-                downloadGame();
-                Log.d("x1y2z", "error downloadgame");
-            }
-        });
+                    @Override
+                    public void onError(Error error) {
+                        mDownloadingStatus = false;
+                        Log.e("x1y2z", "error downloadgame code=" + error.getResponseCode() + " msg=" + error.getServerErrorMessage());
+                    }
+                });
 
         do {
             try {
@@ -514,7 +577,7 @@ public class UpdateService extends Service {
     public boolean isGameUpdateExists() {
         PackageInfo packageInfo = null;
         try {
-            packageInfo = getPackageManager().getPackageInfo("com.samp.mobile", PackageManager.GET_ACTIVITIES);
+            getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES)
         } catch (PackageManager.NameNotFoundException e) {
             e.printStackTrace();
         }

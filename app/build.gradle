@@ -24,7 +24,7 @@ android {
     namespace 'com.samp.mobile'
 
     defaultConfig {
-        applicationId "com.samp.mobile"
+        applicationId "com.vice-rp.mobile"
         minSdk 26
         targetSdk 34
         versionCode 105
