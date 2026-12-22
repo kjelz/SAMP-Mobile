@@ -24,6 +24,7 @@ import com.downloader.PRDownloader;
 import com.downloader.PRDownloaderConfig;
 import com.downloader.Progress;
 import com.joom.paranoid.Obfuscate;
+import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.data.FilesData;
 import com.samp.mobile.launcher.util.Util;
 
@@ -40,6 +41,7 @@ import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+
 @Obfuscate
 public class UpdateService extends Service {
 
@@ -90,15 +92,14 @@ public class UpdateService extends Service {
             Messenger messenger = null;
             if (msg.what == 0) {
                 mGpuType = msg.getData().getInt("gputype");
-                if(mGpuType == 0)
-                {
+                if (mGpuType == 0) {
                     Log.e("x1y2z", "GPU not found");
                     return;
                 }
                 startUpdating();
             } else if (msg.what == 1) {
                 startGameUpdateChecking();
-            } else if(msg.what == 2) {
+            } else if (msg.what == 2) {
                 updateGame();
             } else if (msg.what == 4) {
                 obtain = Message.obtain(mInHandler, 4);
@@ -120,30 +121,27 @@ public class UpdateService extends Service {
                 } catch (RemoteException e5) {
                     e5.printStackTrace();
                 }
-
             } else if (msg.what == 7) {
                 mGpuType = msg.getData().getInt("gputype");
-                if(mGpuType == 0)
-                {
+                if (mGpuType == 0) {
                     Log.e("x1y2z", "GPU not found");
                     return;
                 }
                 startUpdating();
             }
-
         }
     }
 
-    void startUpdating()
-    {
+    void startUpdating() {
         setUpdateStatus(UpdateActivity.UpdateStatus.CheckUpdate);
-        Volley.newRequestQueue(getApplicationContext()).add(new StringRequest("https://samp-mobile.shop/client_config.json", new Response.Listener<String>() {
+        Volley.newRequestQueue(getApplicationContext()).add(new StringRequest(Config.R2_CLIENT_CONFIG_URL, new Response.Listener<String>() {
             @Override
             public void onResponse(String response) {
                 try {
                     mUpdateFiles = new ArrayList<>();
                     mUpdateFilesName = new ArrayList<>();
                     mUpdateFilesSize = new ArrayList<>();
+                    mUpdateGameDataSize = 0;
 
                     JSONObject jSONObject = new JSONObject(response).getJSONObject("client_config");
                     mUpdateVersion = jSONObject.getInt("version_code");
@@ -156,12 +154,10 @@ public class UpdateService extends Service {
                     if (!isGameUpdateExists()) {
                         if (mUpdateFiles.isEmpty()) {
                             mGameStatus = UpdateActivity.GameStatus.Updated;
-                        }
-                        else {
+                        } else {
                             mGameStatus = UpdateActivity.GameStatus.UpdateRequired;
                         }
-                    }
-                    else {
+                    } else {
                         mGameStatus = UpdateActivity.GameStatus.GameUpdateRequired;
                     }
 
@@ -187,12 +183,12 @@ public class UpdateService extends Service {
                         e5.printStackTrace();
                     }
                 }
-
             }
         }));
     }
 
     public void getFilesInfo(String response) throws JSONException {
+        Util.responseFilesInt = 0;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -204,22 +200,18 @@ public class UpdateService extends Service {
                     connection = (HttpURLConnection) url.openConnection();
                     connection.connect();
 
-
                     InputStream stream = connection.getInputStream();
-
                     reader = new BufferedReader(new InputStreamReader(stream));
 
                     StringBuffer buffer = new StringBuffer();
                     String line = "";
 
                     while ((line = reader.readLine()) != null) {
-                        buffer.append(line+"\n");
-
+                        buffer.append(line + "\n");
                     }
 
                     Util.responseFiles = buffer.toString();
                     Util.responseFilesInt = 1;
-
 
                 } catch (MalformedURLException e) {
                     e.printStackTrace();
@@ -243,14 +235,19 @@ public class UpdateService extends Service {
             }
         }
 
-        if(i5 == 2) return;
+        if (i5 == 2) return;
 
         Log.d("x1y2z", "Info: " + Util.responseFiles);
         JSONObject jsonObject = new JSONObject(Util.responseFiles);
         JSONArray jsonArray = jsonObject.getJSONArray("files");
         Log.d("x1y2z", "Length: " + jsonArray.length());
-        for(int i = 0; i<jsonArray.length(); i++) {
-            FilesData fileData = new FilesData(jsonArray.getJSONObject(i).getString("name"), jsonArray.getJSONObject(i).getLong("size"), jsonArray.getJSONObject(i).getString("path"), jsonArray.getJSONObject(i).getString("url"));
+        for (int i = 0; i < jsonArray.length(); i++) {
+            FilesData fileData = new FilesData(
+                    jsonArray.getJSONObject(i).getString("name"),
+                    jsonArray.getJSONObject(i).getLong("size"),
+                    jsonArray.getJSONObject(i).getString("path"),
+                    jsonArray.getJSONObject(i).getString("url")
+            );
             if (!fileData.getName().equals("samp_log.txt") && !fileData.getName().equals("svlog.txt") && !fileData.getName().equals("gtasatelem.set")) {
                 if (!fileData.getName().equals("GTASAMP10.b") && !fileData.getName().equals(".htaccess")) {
                     if (!fileData.getName().equals("gta_sa.set")) {
@@ -258,7 +255,7 @@ public class UpdateService extends Service {
                             String str = getExternalFilesDir(null) + "/";
                             File file = new File(str + fileData.getPath());
                             if (!file.exists() || file.length() != fileData.getSize()) {
-                                if(!fileData.getPath().contains("player") && !fileData.getPath().contains("playerhi") && !fileData.getPath().contains("menu") && !fileData.getPath().contains("samp")) {
+                                if (!fileData.getPath().contains("player") && !fileData.getPath().contains("playerhi") && !fileData.getPath().contains("menu") && !fileData.getPath().contains("samp")) {
                                     if ((fileData.getPath().contains(".dxt.") && mGpuType != 1))
                                         continue;
                                     else if ((fileData.getPath().contains(".etc.") && mGpuType != 2))
@@ -272,7 +269,7 @@ public class UpdateService extends Service {
                                 mUpdateFilesName.add(fileData.getName());
                                 Log.d("x1y2z", "File path: " + fileData.getPath());
                                 mUpdateFilesSize.add(fileData.getSize());
-                                mUpdateGameDataSize=mUpdateGameDataSize+fileData.getSize();
+                                mUpdateGameDataSize = mUpdateGameDataSize + fileData.getSize();
                                 Log.d("x1y2z", "File size: " + fileData.getSize());
                             }
                             Log.d("x1y2z", "Data size: " + mUpdateGameDataSize);
@@ -286,12 +283,10 @@ public class UpdateService extends Service {
     public void updateGame() {
         if (isGameUpdateExists()) {
             Log.d("UpdateService", "updateGame exists");
-            //setUpdateStatus(UpdateActivity.UpdateStatus.DownloadGame);
             downloadGame();
             return;
         }
         Log.d("UpdateService", "updateGame done");
-        //setUpdateStatus(UpdateActivity.UpdateStatus.Undefined);
         File file = new File(getExternalFilesDir(null) + "/download/update.apk");
         Message obtain = Message.obtain(mInHandler, 2);
         obtain.getData().putBoolean("status", true);
@@ -304,12 +299,9 @@ public class UpdateService extends Service {
                 e5.printStackTrace();
             }
         }
-        //setUpdateStatus(UpdateActivity.UpdateStatus.Undefined);
     }
 
-
-    public void startGameUpdateChecking()
-    {
+    public void startGameUpdateChecking() {
         if (!mUpdateFiles.isEmpty()) {
             setUpdateStatus(UpdateActivity.UpdateStatus.DownloadGameData);
             startDataUpdating();
@@ -327,7 +319,6 @@ public class UpdateService extends Service {
                 e5.printStackTrace();
             }
         }
-
     }
 
     public void setUpdateStatus(UpdateActivity.UpdateStatus updateStatus) {
@@ -347,9 +338,7 @@ public class UpdateService extends Service {
         }
     }
 
-
-    public void startDataUpdating()
-    {
+    public void startDataUpdating() {
         ArrayList arrayList = new ArrayList(mUpdateFiles);
         ArrayList arrayList1 = new ArrayList(mUpdateFilesName);
         ArrayList arrayList2 = new ArrayList(mUpdateFilesSize);
@@ -360,15 +349,15 @@ public class UpdateService extends Service {
         intRef.element = 0;
         Ref.LongRef longRef1 = new Ref.LongRef();
         longRef1.element = 0;
-        while(intRef.element<arrayList.size()) {
+        while (intRef.element < arrayList.size()) {
             mDownloadingStatus = true;
 
             String string = getExternalFilesDir(null) + "/" + arrayList.get(intRef.element);
 
-            //Log.d("x1y2z", "Update file path: " + string.replace((CharSequence) arrayList1.get(intRef.element), "") + ", Name:" + arrayList1.get(intRef.element));
-
-            File file = new File(getExternalFilesDir(null), string);
-            file.getParentFile().mkdirs();
+            File file = new File(string);
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
+            }
             if (file.exists()) {
                 file.delete();
             }
@@ -379,18 +368,22 @@ public class UpdateService extends Service {
             Log.d("x1y2z", "startDataUpdating " + mUpdateGameDataSize + " " + mUpdateGameDataSizeUpdated);
 
             mDownloadingStatus = true;
-            PRDownloader.download("https://samp-mobile.shop/files/" + arrayList.get(intRef.element), string.replace(arrayList1.get(intRef.element).toString(), ""), String.valueOf(arrayList1.get(intRef.element))).build().setOnStartOrResumeListener(null).setOnPauseListener(null).setOnCancelListener(null).setOnProgressListener(new OnProgressListener() {
+            PRDownloader.download(
+                    Config.R2_FILES_BASE_URL + arrayList.get(intRef.element),
+                    string.replace(arrayList1.get(intRef.element).toString(), ""),
+                    String.valueOf(arrayList1.get(intRef.element))
+            ).build().setOnStartOrResumeListener(null).setOnPauseListener(null).setOnCancelListener(null).setOnProgressListener(new OnProgressListener() {
                 @Override
                 public void onProgress(Progress progress) {
                     mDownloadingStatus = true;
-                    if(System.currentTimeMillis() - longRef.element > 100) {
+                    if (System.currentTimeMillis() - longRef.element > 100) {
                         longRef.element = System.currentTimeMillis();
                         Message obtain = Message.obtain(mInHandler, 4);
                         obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGameData.name());
                         obtain.getData().putBoolean("withProgress", true);
-                        obtain.getData().putLong("current", longRef1.element+progress.currentBytes);
-                        obtain.getData().putLong("total", mUpdateGameDataSize/2);
-                        obtain.getData().putString("filename", (String)arrayList1.get(intRef.element));
+                        obtain.getData().putLong("current", longRef1.element + progress.currentBytes);
+                        obtain.getData().putLong("total", mUpdateGameDataSize);
+                        obtain.getData().putString("filename", (String) arrayList1.get(intRef.element));
                         obtain.getData().putLong("totalfiles", arrayList.size());
                         obtain.getData().putLong("currentfile", intRef.element);
                         if (mActivityMessenger != null) {
@@ -401,13 +394,12 @@ public class UpdateService extends Service {
                             }
                         }
                     }
-
                 }
             }).start(new OnDownloadListener() {
                 @Override
                 public void onDownloadComplete() {
                     mDownloadingStatus = false;
-                    longRef1.element+=(long)arrayList2.get(intRef.element);
+                    longRef1.element += (long) arrayList2.get(intRef.element);
                     Log.d("x1y2z", "completed");
                 }
 
@@ -427,9 +419,7 @@ public class UpdateService extends Service {
                 }
             } while (mDownloadingStatus);
 
-
             intRef.element++;
-
         }
 
         mDownloadingStatus = false;
@@ -447,8 +437,7 @@ public class UpdateService extends Service {
         }
     }
 
-    public void downloadGame()
-    {
+    public void downloadGame() {
         Log.d("UpdateService", "downloadGame");
         mDownloadingStatus = true;
 
@@ -465,7 +454,7 @@ public class UpdateService extends Service {
             @Override
             public void onProgress(Progress progress) {
                 mDownloadingStatus = true;
-                if(System.currentTimeMillis() - longRef.element > 100) {
+                if (System.currentTimeMillis() - longRef.element > 100) {
                     longRef.element = System.currentTimeMillis();
                     Message obtain = Message.obtain(mInHandler, 4);
                     obtain.getData().putString("status", UpdateActivity.UpdateStatus.DownloadGame.name());
@@ -483,7 +472,6 @@ public class UpdateService extends Service {
                         }
                     }
                 }
-
             }
         }).start(new OnDownloadListener() {
             @Override
@@ -530,8 +518,9 @@ public class UpdateService extends Service {
         } catch (PackageManager.NameNotFoundException e) {
             e.printStackTrace();
         }
+        if (packageInfo == null) return false;
         Log.d("x1y2z", "isGameUpdateExists -> currentVersion " + packageInfo.versionCode + " | mUpdateVersion " + this.mUpdateVersion);
-        return packageInfo.versionCode == this.mUpdateVersion ? false:true;
+        return this.mUpdateVersion > packageInfo.versionCode;
     }
 
     private void sendLoadingScreen(boolean unpacking, String filename, long current, long total) {
@@ -555,6 +544,4 @@ public class UpdateService extends Service {
             }
         }).start();
     }
-
-
 }

@@ -2,12 +2,11 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_gravity="center"
-    android:background="@color/colorPrimary"
+    android:background="@drawable/vrp_bg_launcher"
     android:keepScreenOn="true">
 
     <com.samp.mobile.launcher.util.ViewPagerWithoutSwipe
@@ -22,21 +21,25 @@
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/constraintLayout"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/_60sdp"
-        app:tabGravity="fill"
-        app:tabIndicatorGravity="top"
-        app:tabIndicatorHeight="@dimen/_5sdp"
-        android:background="@color/colorPrimary"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicatorColor="#FF0037"
-        app:tabSelectedTextColor="#FF0037"
-        app:tabTextAppearance="@style/tab_layout_title"
-        app:tabTextColor="#AAA9A9"
-        app:tabMode="fixed"
-        app:tabRippleColor="@null"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/_56sdp"
+        android:layout_marginStart="@dimen/_12sdp"
+        android:layout_marginEnd="@dimen/_12sdp"
+        android:layout_marginBottom="@dimen/_10sdp"
+        android:background="@drawable/vrp_dock_bg"
+        android:elevation="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"/>
+        app:layout_constraintStart_toStartOf="parent"
+        app:tabBackground="@android:color/transparent"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="@color/vrp_blue_end"
+        app:tabIndicatorGravity="top"
+        app:tabIndicatorHeight="@dimen/_3sdp"
+        app:tabMode="fixed"
+        app:tabRippleColor="@null"
+        app:tabSelectedTextColor="@color/white"
+        app:tabTextAppearance="@style/tab_layout_title"
+        app:tabTextColor="#FF94A3B8" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
