@@ -1,6 +1,5 @@
 package com.samp.mobile.launcher;
 
-import android.Manifest;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -16,40 +15,36 @@ import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
 import android.util.Log;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import com.downloader.Progress;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
-import com.samp.mobile.launcher.util.SignatureChecker;
 import com.samp.mobile.launcher.util.Util;
-
-import java.io.File;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
+
 @Obfuscate
 public class SplashActivity extends AppCompatActivity {
 
-    private final String[] permissions = {"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.RECORD_AUDIO"};
+    private final String[] permissions = {
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.RECORD_AUDIO"
+    };
 
     public int mGpuType;
-
     SharedPreferences prefs = null;
-
     AlertDialog.Builder builder;
 
     private final ServiceConnection mConnection = new ServiceConnection() {
@@ -63,7 +58,6 @@ public class SplashActivity extends AppCompatActivity {
         }
     };
 
-
     public IncomingHandler mInHandler;
     public Messenger mMessenger;
     public Messenger mService;
@@ -75,88 +69,77 @@ public class SplashActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash);
 
-        if(!SignatureChecker.isSignatureValid(this, getPackageName()))
-        {
-            ((TextView)findViewById(R.id.launcher_orig_text)).setText("Using not original launcher");
+        Config.currentContext = this;
+        prefs = getSharedPreferences("com.samp.mobile", MODE_PRIVATE);
+        builder = new AlertDialog.Builder(this);
+
+        if (!Util.isNetworkConnected(Config.currentContext)) {
+            builder.setTitle("Không có kết nối mạng")
+                    .setMessage("Vui lòng bật Wi-Fi hoặc dữ liệu di động rồi mở lại launcher.")
+                    .setCancelable(false)
+                    .setPositiveButton("Thoát", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface dialog, int id) {
+                            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
+                            finishAndRemoveTask();
+                            System.exit(0);
+                            dialog.dismiss();
+                        }
+                    })
+                    .show();
+            return;
         }
-        else {
-            Config.currentContext = this;
 
-            prefs = getSharedPreferences("com.samp.mobile", MODE_PRIVATE);
+        mInHandler = new IncomingHandler();
+        mMessenger = new Messenger(mInHandler);
 
-            builder = new AlertDialog.Builder(this);
+        GLSurfaceView.Renderer mGlRenderer = new GLSurfaceView.Renderer() {
+            @Override
+            public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
+                UpdateActivity.eGPUType egputype;
+                String glGetString = gl10.glGetString(GL10.GL_EXTENSIONS);
+                if (glGetString == null) {
+                    glGetString = "";
+                }
+                if (glGetString.contains("GL_IMG_texture_compression_pvrtc")) {
+                    egputype = UpdateActivity.eGPUType.PVR;
+                    mGpuType = 3;
+                } else if (glGetString.contains("GL_EXT_texture_compression_dxt1")
+                        || glGetString.contains("GL_EXT_texture_compression_s3tc")
+                        || glGetString.contains("GL_AMD_compressed_ATC_texture")) {
+                    egputype = UpdateActivity.eGPUType.DXT;
+                    mGpuType = 1;
+                } else {
+                    egputype = UpdateActivity.eGPUType.ETC;
+                    mGpuType = 2;
+                }
+                Log.e("x1y2z", "GPU name: " + glGetString);
+                Log.e("x1y2z", "GPU type: " + egputype.name());
 
-            if (!Util.isNetworkConnected(Config.currentContext)) {
-                builder.setMessage("There is no internet connection.\n" +
-                                "Please exit, connect to the internet and reenter the launcher")
-                        .setCancelable(false)
-                        .setPositiveButton("Ok", new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog, int id) {
-                                FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
-
-                                finishAndRemoveTask();
-                                System.exit(0);
-                                dialog.dismiss();
-                            }
-                        })
-                        .setNegativeButton("", null);
-                AlertDialog alert = builder.create();
-                alert.setTitle("Info");
-                alert.show();
-                return;
+                if (isPermissionsGranted()) {
+                    mIsBind = bindService(new Intent(SplashActivity.this, UpdateService.class), mConnection, Context.BIND_AUTO_CREATE);
+                } else {
+                    ActivityCompat.requestPermissions(SplashActivity.this, permissions, 1);
+                }
             }
 
-            mInHandler = new IncomingHandler();
-            mMessenger = new Messenger(mInHandler);
+            @Override
+            public void onSurfaceChanged(GL10 gl10, int i, int i1) {
+            }
 
-            GLSurfaceView.Renderer mGlRenderer = new GLSurfaceView.Renderer() {
-                @Override
-                public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
-                    UpdateActivity.eGPUType egputype;
-                    String glGetString = gl10.glGetString(GL10.GL_EXTENSIONS);
-                    String glGetString2 = gl10.glGetString(GL10.GL_EXTENSIONS);
-                    if (glGetString2.contains("GL_IMG_texture_compression_pvrtc")) {
-                        egputype = UpdateActivity.eGPUType.PVR;
-                        mGpuType = 3;
-                    } else if (glGetString2.contains("GL_EXT_texture_compression_dxt1") || glGetString2.contains("GL_EXT_texture_compression_s3tc") || glGetString2.contains("GL_AMD_compressed_ATC_texture")) {
-                        egputype = UpdateActivity.eGPUType.DXT;
-                        mGpuType = 1;
-                    } else {
-                        egputype = UpdateActivity.eGPUType.ETC;
-                        mGpuType = 2;
-                    }
-                    Log.e("x1y2z", "GPU name: " + glGetString);
-                    Log.e("x1y2z", "GPU type: " + egputype.name());
+            @Override
+            public void onDrawFrame(GL10 gl10) {
+            }
+        };
 
-                    if (isPermissionsGranted()) {
-                        mIsBind = bindService(new Intent(SplashActivity.this, UpdateService.class), mConnection, Context.BIND_AUTO_CREATE);
-                    } else {
-                        ActivityCompat.requestPermissions(SplashActivity.this,
-                                permissions,
-                                1);
-                    }
-                }
-
-                @Override
-                public void onSurfaceChanged(GL10 gl10, int i, int i1) {
-
-                }
-
-                @Override
-                public void onDrawFrame(GL10 gl10) {
-
-                }
-            };
-
-            ConstraintLayout gpuLayout = findViewById(R.id.gpu);
-            GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
-            mGlSurfaceView.setRenderer(mGlRenderer);
-            gpuLayout.addView(mGlSurfaceView);
-        }
+        ConstraintLayout gpuLayout = findViewById(R.id.gpu);
+        GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
+        mGlSurfaceView.setRenderer(mGlRenderer);
+        gpuLayout.addView(mGlSurfaceView);
     }
 
     public class IncomingHandler extends Handler {
-        public IncomingHandler() {}
+        public IncomingHandler() {
+        }
 
         @Override
         public void handleMessage(@NonNull Message msg) {
@@ -164,20 +147,24 @@ public class SplashActivity extends AppCompatActivity {
             if (msg.what == 4) {
                 UpdateActivity.UpdateStatus valueOf = UpdateActivity.UpdateStatus.valueOf(msg.getData().getString("status", ""));
                 if (valueOf == UpdateActivity.UpdateStatus.Undefined) {
-                    Message obtain = Message.obtain((Handler) null, 5);
-                    obtain.replyTo = mMessenger;
-                    try {
-                        mService.send(obtain);
-                    } catch (RemoteException e5) {
-                        e5.printStackTrace();
+                    if (mService != null) {
+                        Message obtain = Message.obtain((Handler) null, 5);
+                        obtain.replyTo = mMessenger;
+                        try {
+                            mService.send(obtain);
+                        } catch (RemoteException e5) {
+                            e5.printStackTrace();
+                        }
                     }
                 } else if (valueOf == UpdateActivity.UpdateStatus.CheckUpdate) {
-                    Message obtain2 = Message.obtain((Handler) null, 4);
-                    obtain2.replyTo = mMessenger;
-                    try {
-                        mService.send(obtain2);
-                    } catch (RemoteException e6) {
-                        e6.printStackTrace();
+                    if (mService != null) {
+                        Message obtain2 = Message.obtain((Handler) null, 4);
+                        obtain2.replyTo = mMessenger;
+                        try {
+                            mService.send(obtain2);
+                        } catch (RemoteException e6) {
+                            e6.printStackTrace();
+                        }
                     }
                 }
             } else if (msg.what == 5) {
@@ -185,13 +172,13 @@ public class SplashActivity extends AppCompatActivity {
                 Log.i("x1y2z", "gameStatus = " + valueOf2);
 
                 if (valueOf2 == UpdateActivity.GameStatus.UpdateRequired) {
-                    if(!new SharedPreferenceCore().getBoolean(SplashActivity.this, "MODIFIED_DATA")) {
-                        if(!isFinishing()) {
-                            builder.setMessage("Game data update found!\nDo you want to update?")
+                    if (!new SharedPreferenceCore().getBoolean(SplashActivity.this, "MODIFIED_DATA")) {
+                        if (!isFinishing()) {
+                            builder.setTitle("Cập nhật dữ liệu game")
+                                    .setMessage("Phát hiện bản cập nhật dữ liệu mới cho ViceRP-VN.\nBạn có muốn tải ngay không?")
                                     .setCancelable(false)
-                                    .setPositiveButton("Update", new DialogInterface.OnClickListener() {
+                                    .setPositiveButton("Tải ngay", new DialogInterface.OnClickListener() {
                                         public void onClick(DialogInterface dialog, int id) {
-                                            finish();
                                             Intent intent = new Intent(SplashActivity.this, UpdateActivity.class);
                                             intent.putExtra("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
                                             startActivity(intent);
@@ -199,7 +186,7 @@ public class SplashActivity extends AppCompatActivity {
                                             dialog.dismiss();
                                         }
                                     })
-                                    .setNegativeButton("No", new DialogInterface.OnClickListener() {
+                                    .setNegativeButton("Để sau", new DialogInterface.OnClickListener() {
                                         @Override
                                         public void onClick(DialogInterface dialogInterface, int i) {
                                             startActivity(new Intent(SplashActivity.this, MainActivity.class));
@@ -208,32 +195,30 @@ public class SplashActivity extends AppCompatActivity {
                                         }
                                     });
                             AlertDialog alert = builder.create();
-                            alert.setTitle("Update");
                             alert.show();
                         }
-                    }
-                    else {
+                    } else {
                         startActivity(new Intent(SplashActivity.this, MainActivity.class));
                         finish();
                     }
-                }
-                else if (valueOf2 == UpdateActivity.GameStatus.GameUpdateRequired) {
+                } else if (valueOf2 == UpdateActivity.GameStatus.GameUpdateRequired) {
                     Intent intent = new Intent(SplashActivity.this, UpdateActivity.class);
                     intent.putExtra("mode", UpdateActivity.UpdateMode.GameUpdate.name());
                     startActivity(intent);
                     finish();
-                }
-                else {
+                } else {
                     startActivity(new Intent(SplashActivity.this, MainActivity.class));
                     finish();
                 }
-
             }
         }
     }
 
     public void checkUpdate() {
         Log.d("x1y2z", "checkUpdate");
+        if (mService == null) {
+            return;
+        }
         Message obtain = Message.obtain((Handler) null, 0);
         obtain.getData().putInt("gputype", mGpuType);
         obtain.replyTo = mMessenger;
@@ -244,17 +229,12 @@ public class SplashActivity extends AppCompatActivity {
         }
     }
 
-    public boolean isPermissionsGranted()
-    {
-        int size = permissions.length;
-
-        for (int i = 0; i < size; i++) {
-            if (ContextCompat.checkSelfPermission(this, permissions[i])
-                    == PackageManager.PERMISSION_GRANTED) {
+    public boolean isPermissionsGranted() {
+        for (String permission : permissions) {
+            if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
                 return true;
             }
         }
-
         return false;
     }
 
@@ -264,18 +244,17 @@ public class SplashActivity extends AppCompatActivity {
         if (requestCode != 1) {
             return;
         }
-        if (grantResults.length <= 0 || grantResults[0] != 0) {
-            Toast.makeText(this, "Permissions not granted!", Toast.LENGTH_LONG).show();
+        if (grantResults.length <= 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Vui lòng cấp quyền bộ nhớ để tải dữ liệu game!", Toast.LENGTH_LONG).show();
         } else {
             mIsBind = bindService(new Intent(this, UpdateService.class), mConnection, Context.BIND_AUTO_CREATE);
         }
-
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-        if(mIsBind) {
+        if (mIsBind) {
             unbindService(mConnection);
             mIsBind = false;
         }
@@ -284,7 +263,9 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-
+        if (prefs == null) {
+            prefs = getSharedPreferences("com.samp.mobile", MODE_PRIVATE);
+        }
         if (prefs.getBoolean("firstrun", true)) {
             new SharedPreferenceCore().setInt(getApplicationContext(), "FPS_LIMIT", 60);
             new SharedPreferenceCore().setInt(getApplicationContext(), "MESSAGE_COUNT", 6);
