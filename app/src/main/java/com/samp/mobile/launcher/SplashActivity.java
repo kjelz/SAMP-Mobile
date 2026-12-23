@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.opengl.GLSurfaceView;
@@ -97,6 +99,7 @@ public class SplashActivity extends AppCompatActivity {
     private MediaPlayer mVideoPlayer;
     private Surface mVideoSurface;
     private int mVideoResId = 0;
+    private boolean mVideoHasAudio = false;
 
     // Nhạc loading + đĩa quay
     private MediaPlayer mBgmPlayer;
@@ -145,9 +148,7 @@ public class SplashActivity extends AppCompatActivity {
 
         View btnRetry = findViewById(R.id.splash_btn_retry);
         View btnExit = findViewById(R.id.splash_btn_exit);
-        if (btnRetry != null) {
-            btnRetry.setOnClickListener(v -> retryStartup());
-        }
+        if (btnRetry != null) btnRetry.setOnClickListener(v -> retryStartup());
         if (btnExit != null) {
             btnExit.setOnClickListener(v -> {
                 FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
@@ -156,8 +157,9 @@ public class SplashActivity extends AppCompatActivity {
             });
         }
 
+        mBgmMuted = new SharedPreferenceCore().getBoolean(getApplicationContext(), PREF_BGM_MUTED);
         setupBackgroundVideo();
-        setupLoadingMusic();
+        setupMusicController();
 
         mInHandler = new IncomingHandler(Looper.getMainLooper());
         mMessenger = new Messenger(mInHandler);
@@ -328,9 +330,35 @@ public class SplashActivity extends AppCompatActivity {
         return count;
     }
 
+    // ==================== KIỂM TRA TRACK ÂM THANH VIDEO ====================
+    private boolean hasAudioTrack(Uri uri) {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(this, uri, null);
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { extractor.release(); } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
     // ==================== VIDEO NỀN MP4 ====================
     private void setupBackgroundVideo() {
         mVideoResId = getResources().getIdentifier("bg_loading", "raw", getPackageName());
+        if (mVideoResId != 0) {
+            Uri videoUri = Uri.parse("android.resource://" + getPackageName() + "/" + mVideoResId);
+            mVideoHasAudio = hasAudioTrack(videoUri);
+        } else {
+            mVideoHasAudio = false;
+        }
+
         if (mVideoView == null || mVideoResId == 0) {
             if (mVideoView != null) mVideoView.setVisibility(View.GONE);
             return;
@@ -369,7 +397,8 @@ public class SplashActivity extends AppCompatActivity {
             mVideoPlayer.setDataSource(this, videoUri);
             mVideoPlayer.setSurface(mVideoSurface);
             mVideoPlayer.setLooping(true);
-            mVideoPlayer.setVolume(0f, 0f);
+            float vol = (mVideoHasAudio && !mBgmMuted) ? 0.75f : 0f;
+            mVideoPlayer.setVolume(vol, vol);
             mVideoPlayer.setOnPreparedListener(mp -> {
                 if (isFinishing() || isDestroyed()) {
                     releaseVideoPlayer();
@@ -410,11 +439,12 @@ public class SplashActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== NHẠC NỀN + ĐĨA QUAY ====================
-    private void setupLoadingMusic() {
-        mBgmResId = getResources().getIdentifier("bgm_loading", "raw", getPackageName());
+    // ==================== NHẠC NỀN / TIẾNG VIDEO + ĐĨA QUAY ====================
+    private void setupMusicController() {
+        mBgmResId = mVideoHasAudio ? 0 : getResources().getIdentifier("bgm_loading", "raw", getPackageName());
         if (mMusicPill == null) return;
-        if (mBgmResId == 0) {
+
+        if (!mVideoHasAudio && mBgmResId == 0) {
             mMusicPill.setVisibility(View.GONE);
             return;
         }
@@ -426,35 +456,47 @@ public class SplashActivity extends AppCompatActivity {
             mVinylAnimator.setInterpolator(new LinearInterpolator());
         }
 
-        mBgmMuted = new SharedPreferenceCore().getBoolean(getApplicationContext(), PREF_BGM_MUTED);
-        try {
-            mBgmPlayer = MediaPlayer.create(this, mBgmResId);
-            if (mBgmPlayer != null) {
-                mBgmPlayer.setLooping(true);
-                mBgmPlayer.setVolume(0.75f, 0.75f);
+        if (!mVideoHasAudio && mBgmResId != 0) {
+            try {
+                mBgmPlayer = MediaPlayer.create(this, mBgmResId);
+                if (mBgmPlayer != null) {
+                    mBgmPlayer.setLooping(true);
+                    mBgmPlayer.setVolume(0.75f, 0.75f);
+                }
+            } catch (Exception e) {
+                Log.w("x1y2z", "BGM loading warning: " + e.getMessage());
             }
-        } catch (Exception e) {
-            Log.w("x1y2z", "BGM loading warning: " + e.getMessage());
         }
 
-        applyBgmState();
+        applyAudioState();
 
         mMusicPill.setOnClickListener(v -> {
             mBgmMuted = !mBgmMuted;
             new SharedPreferenceCore().setBoolean(getApplicationContext(), PREF_BGM_MUTED, mBgmMuted);
-            applyBgmState();
+            applyAudioState();
         });
     }
 
-    private void applyBgmState() {
+    private void applyAudioState() {
+        if (mVideoHasAudio) {
+            float vol = mBgmMuted ? 0f : 0.75f;
+            if (mVideoPlayer != null) {
+                try { mVideoPlayer.setVolume(vol, vol); } catch (Exception ignored) {}
+            }
+        } else {
+            if (mBgmMuted) {
+                if (mBgmPlayer != null && mBgmPlayer.isPlaying()) mBgmPlayer.pause();
+            } else {
+                if (mBgmPlayer != null && !mBgmPlayer.isPlaying()) {
+                    try { mBgmPlayer.start(); } catch (Exception ignored) {}
+                }
+            }
+        }
+
         if (mBgmMuted) {
-            if (mBgmPlayer != null && mBgmPlayer.isPlaying()) mBgmPlayer.pause();
             if (mVinylAnimator != null && mVinylAnimator.isStarted()) mVinylAnimator.pause();
             if (mMusicStateText != null) mMusicStateText.setText("Đã tắt • Chạm để bật");
         } else {
-            if (mBgmPlayer != null && !mBgmPlayer.isPlaying()) {
-                try { mBgmPlayer.start(); } catch (Exception ignored) {}
-            }
             if (mVinylAnimator != null) {
                 if (!mVinylAnimator.isStarted()) mVinylAnimator.start();
                 else mVinylAnimator.resume();
@@ -497,7 +539,6 @@ public class SplashActivity extends AppCompatActivity {
                 Log.w("x1y2z", "AntiCheat scan warning: " + e.getMessage());
             }
 
-            // Ép khóa toàn bộ cờ mod
             SharedPreferenceCore sp = new SharedPreferenceCore();
             sp.setBoolean(appContext, "AIM", false);
             sp.setBoolean(appContext, "MODIFIED_DATA", false);
@@ -532,7 +573,6 @@ public class SplashActivity extends AppCompatActivity {
             if (child.isDirectory()) {
                 if (FORBIDDEN_DIRS.contains(lowerName)) {
                     count += deleteRecursively(child);
-                    Log.i("x1y2z", "AntiCheat removed dir: " + child.getAbsolutePath());
                 } else {
                     count += cleanDirectoryRecursive(child);
                 }
@@ -540,7 +580,6 @@ public class SplashActivity extends AppCompatActivity {
                 for (String ext : FORBIDDEN_EXTS) {
                     if (lowerName.endsWith(ext)) {
                         if (child.delete()) count++;
-                        Log.i("x1y2z", "AntiCheat removed file: " + child.getAbsolutePath());
                         break;
                     }
                 }
@@ -633,7 +672,7 @@ public class SplashActivity extends AppCompatActivity {
                     String fileName = data.getString("filename", "");
 
                     int rawPct = (int) Math.min(100, (current * 100L) / total);
-                    int uiPct = 40 + (int) (rawPct * 0.48f); // 40% -> 88%
+                    int uiPct = 40 + (int) (rawPct * 0.48f);
                     String meta = String.format(Locale.US,
                             "Tệp %d/%d • %.1f / %.1f MB • %s",
                             currentFile, totalFiles,
@@ -667,10 +706,8 @@ public class SplashActivity extends AppCompatActivity {
                 String statusStr = data.getString("status", "");
                 if (statusStr.isEmpty()) return;
                 UpdateActivity.GameStatus gameStatus = UpdateActivity.GameStatus.valueOf(statusStr);
-                Log.i("x1y2z", "gameStatus = " + gameStatus);
 
                 if (gameStatus == UpdateActivity.GameStatus.UpdateRequired) {
-                    // Tải R2 ngay trên màn Splash (không chuyển sang UpdateActivity)
                     mIsDownloadingData = true;
                     updateLoadingUI("Đang chuẩn bị tải dữ liệu...", 40, "Đồng bộ tệp gốc từ máy chủ");
                     sendToService(1, null);
@@ -696,7 +733,6 @@ public class SplashActivity extends AppCompatActivity {
     }
 
     public void checkUpdate() {
-        Log.d("x1y2z", "checkUpdate");
         Bundle b = new Bundle();
         b.putInt("gputype", mGpuType);
         sendToService(0, b);
@@ -766,9 +802,9 @@ public class SplashActivity extends AppCompatActivity {
         if (mVideoPlayer != null && !mVideoPlayer.isPlaying() && !mNavigating) {
             try { mVideoPlayer.start(); } catch (Exception ignored) {}
         }
-        if (!mNavigating && mBgmResId != 0) {
+        if (!mNavigating && (mVideoHasAudio || mBgmResId != 0)) {
             mBgmMuted = sp.getBoolean(getApplicationContext(), PREF_BGM_MUTED);
-            applyBgmState();
+            applyAudioState();
         }
     }
 

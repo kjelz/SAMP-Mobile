@@ -5,6 +5,8 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
@@ -54,6 +56,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private TextureView mLoadingVideoView;
     private MediaPlayer mLoadingVideoPlayer;
     private Surface mLoadingVideoSurface;
+    private boolean mLoadingVideoHasAudio = false;
     private MediaPlayer mLoadingBgmPlayer;
     private ImageView mLoadingVinyl;
     private TextView mLoadingMusicState;
@@ -121,8 +124,28 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private boolean hasAudioTrack(Uri uri) {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(this, uri, null);
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { extractor.release(); } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
     private void showCinematicLoadingOverlay() {
         mLoadingHidden = false;
+        mLoadingMuted = new SharedPreferenceCore().getBoolean(getApplicationContext(), PREF_BGM_MUTED);
+
         mCinematicOverlay = LayoutInflater.from(this).inflate(R.layout.activity_splash, null, false);
         addContentView(mCinematicOverlay, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -131,6 +154,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         View gpuPlaceholder = mCinematicOverlay.findViewById(R.id.gpu);
         if (gpuPlaceholder != null) gpuPlaceholder.setVisibility(View.GONE);
+
+        View errorPanel = mCinematicOverlay.findViewById(R.id.splash_error_panel);
+        if (errorPanel != null) errorPanel.setVisibility(View.GONE);
 
         mLoadingVideoView = mCinematicOverlay.findViewById(R.id.splash_video);
         mLoadingProgress = mCinematicOverlay.findViewById(R.id.splash_progress);
@@ -153,6 +179,12 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private void setupLoadingVideo() {
         final int videoResId = getResources().getIdentifier("bg_loading", "raw", getPackageName());
+        if (videoResId != 0) {
+            mLoadingVideoHasAudio = hasAudioTrack(Uri.parse("android.resource://" + getPackageName() + "/" + videoResId));
+        } else {
+            mLoadingVideoHasAudio = false;
+        }
+
         if (mLoadingVideoView == null || videoResId == 0) {
             if (mLoadingVideoView != null) mLoadingVideoView.setVisibility(View.GONE);
             return;
@@ -190,7 +222,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             mLoadingVideoPlayer.setDataSource(this, Uri.parse("android.resource://" + getPackageName() + "/" + videoResId));
             mLoadingVideoPlayer.setSurface(mLoadingVideoSurface);
             mLoadingVideoPlayer.setLooping(true);
-            mLoadingVideoPlayer.setVolume(0f, 0f);
+            float vol = (mLoadingVideoHasAudio && !mLoadingMuted) ? 0.75f : 0f;
+            mLoadingVideoPlayer.setVolume(vol, vol);
             mLoadingVideoPlayer.setOnPreparedListener(mp -> {
                 if (mLoadingHidden || isFinishing() || isDestroyed()) {
                     releaseLoadingVideo();
@@ -218,9 +251,15 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     }
 
     private void setupLoadingMusic(View musicPill) {
-        int bgmResId = getResources().getIdentifier("bgm_loading", "raw", getPackageName());
         if (musicPill == null) return;
-        if (bgmResId == 0) {
+        int bgmResId = 0;
+        if (!mLoadingVideoHasAudio) {
+            bgmResId = getResources().getIdentifier("bgm_connect", "raw", getPackageName());
+            if (bgmResId == 0) {
+                bgmResId = getResources().getIdentifier("bgm_loading", "raw", getPackageName());
+            }
+        }
+        if (!mLoadingVideoHasAudio && bgmResId == 0) {
             musicPill.setVisibility(View.GONE);
             return;
         }
@@ -230,35 +269,44 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             mLoadingVinylAnim.setRepeatCount(ObjectAnimator.INFINITE);
             mLoadingVinylAnim.setInterpolator(new LinearInterpolator());
         }
-        mLoadingMuted = new SharedPreferenceCore().getBoolean(getApplicationContext(), PREF_BGM_MUTED);
-        try {
-            mLoadingBgmPlayer = MediaPlayer.create(this, bgmResId);
-            if (mLoadingBgmPlayer != null) {
-                mLoadingBgmPlayer.setLooping(true);
-                mLoadingBgmPlayer.setVolume(0.75f, 0.75f);
+        if (!mLoadingVideoHasAudio && bgmResId != 0) {
+            try {
+                mLoadingBgmPlayer = MediaPlayer.create(this, bgmResId);
+                if (mLoadingBgmPlayer != null) {
+                    mLoadingBgmPlayer.setLooping(true);
+                    mLoadingBgmPlayer.setVolume(0.75f, 0.75f);
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
-        applyLoadingMusicState();
+        applyLoadingAudioState();
         musicPill.setOnClickListener(v -> {
             mLoadingMuted = !mLoadingMuted;
             new SharedPreferenceCore().setBoolean(getApplicationContext(), PREF_BGM_MUTED, mLoadingMuted);
-            applyLoadingMusicState();
+            applyLoadingAudioState();
         });
     }
 
-    private void applyLoadingMusicState() {
+    private void applyLoadingAudioState() {
+        if (mLoadingVideoHasAudio) {
+            float vol = mLoadingMuted ? 0f : 0.75f;
+            if (mLoadingVideoPlayer != null) {
+                try { mLoadingVideoPlayer.setVolume(vol, vol); } catch (Exception ignored) {}
+            }
+        } else {
+            if (mLoadingMuted) {
+                if (mLoadingBgmPlayer != null && mLoadingBgmPlayer.isPlaying()) mLoadingBgmPlayer.pause();
+            } else {
+                if (mLoadingBgmPlayer != null && !mLoadingBgmPlayer.isPlaying()) {
+                    try { mLoadingBgmPlayer.start(); } catch (Exception ignored) {}
+                }
+            }
+        }
+
         if (mLoadingMuted) {
-            if (mLoadingBgmPlayer != null && mLoadingBgmPlayer.isPlaying()) mLoadingBgmPlayer.pause();
             if (mLoadingVinylAnim != null && mLoadingVinylAnim.isStarted()) mLoadingVinylAnim.pause();
             if (mLoadingMusicState != null) mLoadingMusicState.setText("Đã tắt • Chạm để bật");
         } else {
-            if (mLoadingBgmPlayer != null && !mLoadingBgmPlayer.isPlaying()) {
-                try {
-                    mLoadingBgmPlayer.start();
-                } catch (Exception ignored) {
-                }
-            }
             if (mLoadingVinylAnim != null) {
                 if (!mLoadingVinylAnim.isStarted()) mLoadingVinylAnim.start();
                 else mLoadingVinylAnim.resume();
@@ -423,7 +471,6 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         mAttachEdit = new AttachEdit(this);
         mLoadingScreen = new LoadingScreen(this);
 
-        // Hiển thị lớp phủ Video + Logo + Thanh tải + Đĩa nhạc quay ngay khi bấm VÀO CHƠI
         showCinematicLoadingOverlay();
 
         instance = this;
@@ -455,16 +502,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         super.onResume();
         if (!mLoadingHidden) {
             if (mLoadingVideoPlayer != null && !mLoadingVideoPlayer.isPlaying()) {
-                try {
-                    mLoadingVideoPlayer.start();
-                } catch (Exception ignored) {
-                }
+                try { mLoadingVideoPlayer.start(); } catch (Exception ignored) {}
             }
-            if (mLoadingBgmPlayer != null && !mLoadingMuted && !mLoadingBgmPlayer.isPlaying()) {
-                try {
-                    mLoadingBgmPlayer.start();
-                } catch (Exception ignored) {
-                }
+            if (!mLoadingVideoHasAudio && mLoadingBgmPlayer != null && !mLoadingMuted && !mLoadingBgmPlayer.isPlaying()) {
+                try { mLoadingBgmPlayer.start(); } catch (Exception ignored) {}
             }
         }
     }
