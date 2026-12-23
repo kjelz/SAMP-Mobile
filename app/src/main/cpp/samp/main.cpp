@@ -254,7 +254,12 @@ void DoInitStuff()
 	{
 		//ReadSettingFile();
 
-		pNetGame = new CNetGame("94.23.168.153", 2305, pSettings->Get().szNickName, pSettings->Get().szPassword);
+		const char* host = pSettings->Get().szHost;
+		int port = pSettings->Get().iPort;
+		if (!host || host[0] == '\0') host = "157.66.101.106";
+		if (port <= 0 || port > 65535) port = 7777;
+
+		pNetGame = new CNetGame(host, port, pSettings->Get().szNickName, pSettings->Get().szPassword);
 		bNetworkInited = true;
 
         FLog("DoInitStuff end");
