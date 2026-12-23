@@ -100,13 +100,11 @@ public class GTASA extends WarMedia {
 
         super.onCreate(bundle);
 
-        if (new SharedPreferenceCore().getBoolean(this, "MLOADER")) {
-            try {
-                System.loadLibrary("monetloader");
-            } catch (ExceptionInInitializerError | UnsatisfiedLinkError e) {
-                Log.e("AXL", e.getMessage());
-            }
-        }
+        // Anti-Cheat: khóa cứng và không nạp MonetLoader (Lua)
+        SharedPreferenceCore prefs = new SharedPreferenceCore();
+        prefs.setBoolean(this, "MLOADER", false);
+        prefs.setBoolean(this, "MODIFIED_DATA", false);
+        prefs.setBoolean(this, "AIM", false);
     }
 
     public void onDestroy()

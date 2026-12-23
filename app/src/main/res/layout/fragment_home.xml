@@ -26,11 +26,11 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Lớp phủ nhẹ để logo, nút và chữ nổi bật trên nền ảnh -->
+    <!-- Lớp phủ nhẹ để chữ và nút nổi sắc nét trên nền ảnh -->
     <View
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="#55F2F7FF"
+        android:background="#44F2F7FF"
         app:layout_constraintBottom_toTopOf="@+id/vrp_bottom_dock"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -40,7 +40,7 @@
     <LinearLayout
         android:id="@+id/vrp_topbar"
         android:layout_width="0dp"
-        android:layout_height="60dp"
+        android:layout_height="64dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="24dp"
@@ -55,15 +55,13 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="@drawable/vrp_btn_play"
-                android:fontFamily="@font/montserrat_bold"
-                android:gravity="center"
-                android:text="VR"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
+            <ImageView
+                android:id="@+id/vrp_home_logo"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:adjustViewBounds="true"
+                android:scaleType="fitCenter"
+                android:src="@mipmap/vrp_logo" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -76,6 +74,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/montserrat_bold"
+                    android:includeFontPadding="false"
                     android:text="VICERP-VN"
                     android:textColor="#1B2435"
                     android:textSize="16sp" />
@@ -120,57 +119,57 @@
             android:id="@+id/internet_button"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
-            android:layout_marginEnd="16dp"
+            android:layout_marginEnd="14dp"
             android:background="@drawable/vrp_btn_shop"
             android:fontFamily="@font/montserrat_bold"
             android:gravity="center"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
-            android:text="$  Cửa hàng"
+            android:text="Cửa hàng"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
 
         <ImageButton
             android:id="@+id/vrp_btn_settings"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:layout_marginEnd="8dp"
             android:background="@drawable/vrp_circle_btn_light"
             android:contentDescription="Cài đặt"
-            android:padding="7dp"
-            android:src="@android:drawable/ic_menu_preferences"
-            app:tint="#334155" />
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_vrp_settings" />
 
         <ImageButton
             android:id="@+id/vrp_btn_exit"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:background="@drawable/vrp_circle_btn_dark"
             android:contentDescription="Thoát"
-            android:padding="8dp"
-            android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:tint="#FFFFFF" />
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_vrp_exit" />
     </LinearLayout>
 
-    <!-- CỘT TRÁI: Mạng xã hội -->
+    <!-- CỘT TRÁI: Mạng xã hội (icon Vector sắc nét) -->
     <LinearLayout
         android:id="@+id/vrp_left_col"
-        android:layout_width="210dp"
+        android:layout_width="216dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="28dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toTopOf="@+id/vrp_bottom_dock"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/vrp_topbar"
-        app:layout_constraintVertical_bias="0.5">
+        app:layout_constraintVertical_bias="0.48">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:fontFamily="@font/montserrat_bold"
-            android:text="Mạng xã hội"
-            android:textColor="#334155"
+            android:text="Cộng đồng"
+            android:textColor="#1E293B"
             android:textSize="11sp" />
 
         <LinearLayout
@@ -184,22 +183,17 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="10dp">
+            android:paddingEnd="12dp">
 
-            <TextView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="#26FFFFFF"
-                android:fontFamily="@font/montserrat_bold"
-                android:gravity="center"
-                android:text="YT"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ic_vrp_youtube" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -218,15 +212,6 @@
                     android:textColor="#D9E7FF"
                     android:textSize="9sp" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="@drawable/vrp_circle_btn_light"
-                android:gravity="center"
-                android:text="→"
-                android:textColor="#1A5CFF"
-                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -239,22 +224,17 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="10dp">
+            android:paddingEnd="12dp">
 
-            <TextView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="#26FFFFFF"
-                android:fontFamily="@font/montserrat_bold"
-                android:gravity="center"
-                android:text="DC"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ic_vrp_discord" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -273,29 +253,20 @@
                     android:textColor="#E2E0FF"
                     android:textSize="9sp" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="@drawable/vrp_circle_btn_light"
-                android:gravity="center"
-                android:text="→"
-                android:textColor="#4865F5"
-                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- CỘT PHẢI: Tin tức & Server duy nhất -->
+    <!-- CỘT PHẢI: Tin tức & Server (gradient scrim tối mượt) -->
     <LinearLayout
         android:id="@+id/vrp_right_col"
-        android:layout_width="228dp"
+        android:layout_width="236dp"
         android:layout_height="wrap_content"
         android:layout_marginEnd="28dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toTopOf="@+id/vrp_bottom_dock"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/vrp_topbar"
-        app:layout_constraintVertical_bias="0.5">
+        app:layout_constraintVertical_bias="0.38">
 
         <TextView
             android:layout_width="wrap_content"
@@ -303,15 +274,15 @@
             android:layout_marginBottom="8dp"
             android:fontFamily="@font/montserrat_bold"
             android:text="Tin tức &amp; máy chủ"
-            android:textColor="#334155"
+            android:textColor="#1E293B"
             android:textSize="11sp" />
 
         <androidx.cardview.widget.CardView
             android:id="@+id/vrp_news_card"
             android:layout_width="match_parent"
-            android:layout_height="120dp"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="4dp">
+            android:layout_height="122dp"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="6dp">
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -326,14 +297,14 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="#9912285C" />
+                    android:background="@drawable/vrp_news_scrim" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="14dp">
 
                     <TextView
                         android:id="@+id/vrp_news_title"
@@ -342,19 +313,81 @@
                         android:fontFamily="@font/montserrat_bold"
                         android:text="ViceRP-VN Roleplay"
                         android:textColor="#FFFFFF"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
-                    <TextView
-                        android:id="@+id/vrp_server_status"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="● Server duy nhất • Sẵn sàng kết nối"
-                        android:textColor="#9EC5FF"
-                        android:textSize="10sp" />
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/vrp_status_dot" />
+
+                        <TextView
+                            android:id="@+id/vrp_server_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Sẵn sàng kết nối"
+                            android:textColor="#D0E0FF"
+                            android:textSize="10sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
         </androidx.cardview.widget.CardView>
+    </LinearLayout>
+
+    <!-- GÓC DƯỚI PHẢI (trên thanh dock): Đĩa nhạc sảnh bật/tắt -->
+    <LinearLayout
+        android:id="@+id/home_music_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="46dp"
+        android:layout_marginEnd="28dp"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/vrp_vinyl_pill"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="5dp"
+        android:paddingEnd="14dp"
+        app:layout_constraintBottom_toTopOf="@+id/vrp_bottom_dock"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ImageView
+            android:id="@+id/home_vinyl"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_vrp_vinyl" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:includeFontPadding="false"
+                android:text="Nhạc sảnh"
+                android:textColor="#F5F7FA"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/home_music_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="Đang phát"
+                android:textColor="#8FA0BA"
+                android:textSize="9sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- BOTTOM DOCK NAVY (chỉ có 1 ô nhập tên duy nhất) -->
@@ -381,7 +414,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
-                android:text="Nhập tên nhân vật (VD: Nguyen_Nam)"
+                android:text="Tên nhân vật (VD: Nguyen_Nam)"
                 android:textColor="#8FA0BE"
                 android:textSize="10sp" />
 

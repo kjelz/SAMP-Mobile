@@ -1,15 +1,19 @@
 package com.samp.mobile.launcher.fragments;
 
+import android.animation.ObjectAnimator;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -25,6 +29,7 @@ import com.samp.mobile.launcher.MainActivity;
 import com.samp.mobile.launcher.UpdateActivity;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.util.SampQueryAPI;
+import com.samp.mobile.launcher.util.SharedPreferenceCore;
 
 import org.ini4j.Wini;
 
@@ -36,12 +41,22 @@ import java.util.regex.Pattern;
 @Obfuscate
 public class HomeFragment extends Fragment {
 
+    private static final String PREF_BGM_MUTED = "BGM_MUTED";
     private static final Pattern NICKNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_]{3,20}$");
 
     private EditText mNicknameInput;
     private TextView mServerStatus;
     private TextView mDockStatusTitle;
     private TextView mDockStatusSub;
+
+    // Nhạc sảnh + đĩa quay
+    private MediaPlayer mLobbyBgm;
+    private ImageView mVinylView;
+    private TextView mMusicStateText;
+    private View mMusicPill;
+    private ObjectAnimator mVinylAnimator;
+    private boolean mBgmMuted = false;
+    private int mLobbyBgmResId = 0;
 
     @Nullable
     @Override
@@ -52,6 +67,9 @@ public class HomeFragment extends Fragment {
         mServerStatus = view.findViewById(R.id.vrp_server_status);
         mDockStatusTitle = view.findViewById(R.id.vrp_dock_status_title);
         mDockStatusSub = view.findViewById(R.id.vrp_dock_status_sub);
+        mVinylView = view.findViewById(R.id.home_vinyl);
+        mMusicStateText = view.findViewById(R.id.home_music_state);
+        mMusicPill = view.findViewById(R.id.home_music_pill);
 
         View btnPlay = view.findViewById(R.id.vrp_btn_play_main);
         ImageButton btnSettings = view.findViewById(R.id.vrp_btn_settings);
@@ -63,6 +81,7 @@ public class HomeFragment extends Fragment {
         View navWeb = view.findViewById(R.id.vrp_nav_web);
 
         loadSavedNickname();
+        setupLobbyMusic();
 
         if (btnPlay != null) {
             btnPlay.setOnClickListener(v -> validateAndConnect());
@@ -76,6 +95,7 @@ public class HomeFragment extends Fragment {
         }
         if (btnExit != null) {
             btnExit.setOnClickListener(v -> {
+                releaseLobbyMusic();
                 if (getActivity() != null) {
                     getActivity().finishAffinity();
                 }
@@ -91,6 +111,90 @@ public class HomeFragment extends Fragment {
         querySingleServerStatus();
 
         return view;
+    }
+
+    private void setupLobbyMusic() {
+        if (getContext() == null || mMusicPill == null) return;
+        mLobbyBgmResId = getResources().getIdentifier("bgm_lobby", "raw", getContext().getPackageName());
+        if (mLobbyBgmResId == 0) {
+            mMusicPill.setVisibility(View.GONE);
+            return;
+        }
+
+        if (mVinylView != null) {
+            mVinylAnimator = ObjectAnimator.ofFloat(mVinylView, "rotation", 0f, 360f);
+            mVinylAnimator.setDuration(6000);
+            mVinylAnimator.setRepeatCount(ObjectAnimator.INFINITE);
+            mVinylAnimator.setInterpolator(new LinearInterpolator());
+        }
+
+        mBgmMuted = new SharedPreferenceCore().getBoolean(getContext().getApplicationContext(), PREF_BGM_MUTED);
+        try {
+            mLobbyBgm = MediaPlayer.create(getContext(), mLobbyBgmResId);
+            if (mLobbyBgm != null) {
+                mLobbyBgm.setLooping(true);
+                mLobbyBgm.setVolume(0.75f, 0.75f);
+            }
+        } catch (Exception ignored) {
+        }
+
+        applyLobbyMusicState();
+
+        mMusicPill.setOnClickListener(v -> {
+            mBgmMuted = !mBgmMuted;
+            if (getContext() != null) {
+                new SharedPreferenceCore().setBoolean(getContext().getApplicationContext(), PREF_BGM_MUTED, mBgmMuted);
+            }
+            applyLobbyMusicState();
+        });
+    }
+
+    private void applyLobbyMusicState() {
+        if (mBgmMuted) {
+            if (mLobbyBgm != null && mLobbyBgm.isPlaying()) {
+                mLobbyBgm.pause();
+            }
+            if (mVinylAnimator != null && mVinylAnimator.isStarted()) {
+                mVinylAnimator.pause();
+            }
+            if (mMusicStateText != null) {
+                mMusicStateText.setText("Đã tắt");
+            }
+        } else {
+            if (mLobbyBgm != null && !mLobbyBgm.isPlaying()) {
+                try {
+                    mLobbyBgm.start();
+                } catch (Exception ignored) {
+                }
+            }
+            if (mVinylAnimator != null) {
+                if (!mVinylAnimator.isStarted()) {
+                    mVinylAnimator.start();
+                } else {
+                    mVinylAnimator.resume();
+                }
+            }
+            if (mMusicStateText != null) {
+                mMusicStateText.setText("Đang phát");
+            }
+        }
+    }
+
+    private void releaseLobbyMusic() {
+        if (mVinylAnimator != null) {
+            mVinylAnimator.cancel();
+            mVinylAnimator = null;
+        }
+        if (mLobbyBgm != null) {
+            try {
+                if (mLobbyBgm.isPlaying()) {
+                    mLobbyBgm.stop();
+                }
+                mLobbyBgm.release();
+            } catch (Exception ignored) {
+            }
+            mLobbyBgm = null;
+        }
     }
 
     private File getSettingsFile() {
@@ -143,18 +247,27 @@ public class HomeFragment extends Fragment {
             return;
         }
 
-        // 3. Ghi đè IP/Port duy nhất từ Config (chống chỉnh sửa settings.ini bằng file manager)
+        // 3. Anti-Cheat: khóa cờ & ghi đè cấu hình máy chủ duy nhất
+        SharedPreferenceCore prefs = new SharedPreferenceCore();
+        prefs.setBoolean(getContext().getApplicationContext(), "MODIFIED_DATA", false);
+        prefs.setBoolean(getContext().getApplicationContext(), "MLOADER", false);
+        prefs.setBoolean(getContext().getApplicationContext(), "AIM", false);
+
         try {
             Wini wini = new Wini(iniFile);
             wini.put("client", "name", nick);
             wini.put("client", "host", Config.SERVER_IP);
             wini.put("client", "port", Config.SERVER_PORT);
             wini.put("client", "password", Config.SERVER_PASSWORD);
+            wini.put("gui", "autoaim", false);
             wini.store();
         } catch (IOException e) {
             showAlert("Lỗi lưu cấu hình", "Không thể ghi file settings.ini: " + e.getMessage());
             return;
         }
+
+        // Dừng nhạc sảnh trước khi vào game
+        releaseLobbyMusic();
 
         // 4. Vào game
         Intent intent = new Intent(getActivity(), SAMP.class);
@@ -163,7 +276,9 @@ public class HomeFragment extends Fragment {
 
     private void querySingleServerStatus() {
         if ("YOUR_SERVER_IP".equals(Config.SERVER_IP)) {
-            if (mServerStatus != null) mServerStatus.setText("● Chưa cấu hình IP trong Config.java");
+            if (mServerStatus != null) {
+                mServerStatus.setText("Sẵn sàng kết nối");
+            }
             return;
         }
         new Thread(() -> {
@@ -177,7 +292,7 @@ public class HomeFragment extends Fragment {
                     if (getActivity() != null) {
                         getActivity().runOnUiThread(() -> {
                             if (mServerStatus != null) {
-                                mServerStatus.setText("● Trực tuyến: " + online + "/" + max + " người chơi");
+                                mServerStatus.setText("Trực tuyến: " + online + "/" + max + " người chơi");
                             }
                             if (mDockStatusTitle != null) {
                                 mDockStatusTitle.setText(Config.SERVER_NAME + " • " + online + "/" + max);
@@ -189,7 +304,9 @@ public class HomeFragment extends Fragment {
                     }
                 } else if (getActivity() != null) {
                     getActivity().runOnUiThread(() -> {
-                        if (mServerStatus != null) mServerStatus.setText("● Máy chủ đang bảo trì / không phản hồi");
+                        if (mServerStatus != null) {
+                            mServerStatus.setText("Máy chủ đang bảo trì");
+                        }
                     });
                 }
             } catch (Exception ignored) {
@@ -218,5 +335,31 @@ public class HomeFragment extends Fragment {
                 .setMessage(message)
                 .setPositiveButton("Đã hiểu", null)
                 .show();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (mLobbyBgm != null && mLobbyBgm.isPlaying()) {
+            mLobbyBgm.pause();
+        }
+        if (mVinylAnimator != null && mVinylAnimator.isStarted()) {
+            mVinylAnimator.pause();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getContext() != null && mLobbyBgmResId != 0 && mLobbyBgm != null) {
+            mBgmMuted = new SharedPreferenceCore().getBoolean(getContext().getApplicationContext(), PREF_BGM_MUTED);
+            applyLobbyMusicState();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        releaseLobbyMusic();
+        super.onDestroyView();
     }
 }

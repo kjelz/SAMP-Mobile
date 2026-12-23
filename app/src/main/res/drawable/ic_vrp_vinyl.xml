@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <!-- Đĩa vinyl ngoài -->
+    <path
+        android:fillColor="#182032"
+        android:pathData="M22,22m-20,0a20,20 0,1 1,40 0a20,20 0,1 1,-40 0" />
+    <!-- Rãnh đĩa mảnh -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#32415E"
+        android:strokeWidth="1"
+        android:pathData="M22,22m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2A364F"
+        android:strokeWidth="1"
+        android:pathData="M22,22m-11.5,0a11.5,11.5 0,1 1,23 0a11.5,11.5 0,1 1,-23 0" />
+    <!-- Điểm sáng phản chiếu để nhìn rõ đĩa đang quay -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#5292FF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M11,13 A14,14 0 0,1 22,8" />
+    <!-- Nhãn tâm xanh ViceRP -->
+    <path
+        android:fillColor="#1A5CFF"
+        android:pathData="M22,22m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+    <!-- Lỗ giữa -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,22m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+</vector>

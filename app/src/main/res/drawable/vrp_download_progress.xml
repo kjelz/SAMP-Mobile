@@ -1,21 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
-        <shape android:shape="rectangle">
-            <corners android:radius="10dp" />
-            <solid android:color="@color/vrp_dock_input" />
+        <shape>
+            <corners android:radius="99dp" />
+            <solid android:color="#38FFFFFF" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
-        <clip>
-            <shape android:shape="rectangle">
-                <corners android:radius="10dp" />
+        <scale android:scaleWidth="100%">
+            <shape>
+                <corners android:radius="99dp" />
                 <gradient
                     android:angle="0"
-                    android:startColor="@color/vrp_blue_start"
-                    android:endColor="@color/vrp_blue_end"
-                    android:type="linear" />
+                    android:startColor="#1A5CFF"
+                    android:endColor="#6EA8FF" />
             </shape>
-        </clip>
+        </scale>
     </item>
 </layer-list>

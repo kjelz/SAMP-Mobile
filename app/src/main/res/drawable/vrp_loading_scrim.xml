@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Đỉnh tối nhẹ cho cụm logo -->
+    <item>
+        <shape>
+            <gradient
+                android:angle="270"
+                android:startColor="#88070B12"
+                android:centerColor="#00070B12"
+                android:endColor="#00070B12" />
+        </shape>
+    </item>
+    <!-- Đáy tối mượt cho thanh loading & đĩa nhạc -->
+    <item>
+        <shape>
+            <gradient
+                android:angle="90"
+                android:startColor="#CC070B12"
+                android:centerColor="#26070B12"
+                android:endColor="#00070B12" />
+        </shape>
+    </item>
+</layer-list>
