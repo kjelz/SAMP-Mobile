@@ -1,6 +1,8 @@
 #include "gui.h"
 #include<algorithm>
 
+extern void FLog(const char* fmt, ...);
+
 Widget::Widget()
 {
 	m_parent = nullptr;
@@ -64,7 +66,7 @@ void Widget::setPosition(const ImVec2& position)
 	// relative-pos
 	m_position = position;
 
-	// пересчитываем абсолютную позицию для this и child
+	// update absolute position for this and children
 	this->updateAbsolutePosition();
 }
 
@@ -167,7 +169,7 @@ void Widget::touchEvent(const ImVec2& pos, TouchType type)
 		m_moveDelta = { 0.0f, 0.0f };
 	}
 
-	/* проходим по дочерним окнам */
+	// propagate to children
 	if (m_children.empty()) return;
 	for (auto child : m_children)
 	{
@@ -177,20 +179,17 @@ void Widget::touchEvent(const ImVec2& pos, TouchType type)
 
 void Widget::draw(ImGuiRenderer* renderer)
 {
-
 	if (!m_children.empty())
 	{
-		for (auto child : m_children)
+		for (size_t i = 0; i < m_children.size(); i++)
 		{
-			if (child->visible())
+			Widget* child = m_children[i];
+			if (child && child->visible())
 			{
-#if DEBUG_GUI == 0
-				//renderer->pushClipRect(child->absolutePosition(), child->absolutePosition() + child->size(), true);
-#endif
+				if (m_parent == nullptr) {
+					FLog("UI child %d draw", (int)i);
+				}
 				child->draw(renderer);
-#if DEBUG_GUI == 0
-				//renderer->popClipRect();
-#endif
 			}
 		}
 	}
@@ -206,4 +205,4 @@ void Widget::performLayout()
 	{
 		c->performLayout();
 	}
-} 
+}
