@@ -171,10 +171,18 @@ void Render2dStuff()
     if(pNetGame)
     {
         CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
-        if(pTextDrawPool) pTextDrawPool->Draw();
+        if(pTextDrawPool) {
+            FLog("R2D: TextDraw begin");
+            pTextDrawPool->Draw();
+            FLog("R2D: TextDraw end");
+        }
     }
 
-    if (pUI) pUI->render();
+    if (pUI) {
+        FLog("R2D: UI render begin");
+        pUI->render();
+        FLog("R2D: UI render end");
+    }
 }
 
 /* =============================================================================== */

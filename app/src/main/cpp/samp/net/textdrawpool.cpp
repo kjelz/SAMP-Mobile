@@ -54,7 +54,7 @@ void CTextDrawPool::Draw()
 {
     for (int i = 0; i < MAX_TEXT_DRAWS; i++)
     {
-        if (m_bSlotState[i]) {
+        if (m_bSlotState[i] && m_pTextDraw[i]) {
             m_pTextDraw[i]->Draw();
         }
     }
