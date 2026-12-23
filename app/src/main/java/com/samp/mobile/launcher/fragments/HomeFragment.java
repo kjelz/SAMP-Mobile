@@ -26,7 +26,7 @@ import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.R;
 import com.samp.mobile.game.SAMP;
 import com.samp.mobile.launcher.MainActivity;
-import com.samp.mobile.launcher.UpdateActivity;
+import com.samp.mobile.launcher.SplashActivity;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.util.SampQueryAPI;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
@@ -111,6 +111,36 @@ public class HomeFragment extends Fragment {
         querySingleServerStatus();
 
         return view;
+    }
+
+    private String resolveServerHost() {
+        if (getContext() != null) {
+            String remoteHost = new SharedPreferenceCore().getString(getContext().getApplicationContext(), "REMOTE_HOST");
+            if (remoteHost != null && !remoteHost.trim().isEmpty()) {
+                return remoteHost.trim();
+            }
+        }
+        return Config.SERVER_IP != null ? Config.SERVER_IP.trim() : "";
+    }
+
+    private int resolveServerPort() {
+        if (getContext() != null) {
+            int remotePort = new SharedPreferenceCore().getInt(getContext().getApplicationContext(), "REMOTE_PORT");
+            if (remotePort > 0) {
+                return remotePort;
+            }
+        }
+        return Config.SERVER_PORT;
+    }
+
+    private String resolveServerName() {
+        if (getContext() != null) {
+            String remoteName = new SharedPreferenceCore().getString(getContext().getApplicationContext(), "REMOTE_SERVER_NAME");
+            if (remoteName != null && !remoteName.trim().isEmpty()) {
+                return remoteName.trim();
+            }
+        }
+        return Config.SERVER_NAME;
     }
 
     private void setupLobbyMusic() {
@@ -238,16 +268,24 @@ public class HomeFragment extends Fragment {
                     .setTitle("Thiếu dữ liệu game")
                     .setMessage("Chưa tìm thấy đầy đủ file dữ liệu của ViceRP-VN trên máy. Bạn có muốn tải ngay không?")
                     .setPositiveButton("Tải ngay", (DialogInterface dialog, int which) -> {
-                        Intent intent = new Intent(getActivity(), UpdateActivity.class);
-                        intent.putExtra("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
+                        Intent intent = new Intent(getActivity(), SplashActivity.class);
                         startActivity(intent);
+                        getActivity().finish();
                     })
                     .setNegativeButton("Đóng", null)
                     .show();
             return;
         }
 
-        // 3. Anti-Cheat: khóa cờ & ghi đè cấu hình máy chủ duy nhất
+        // 3. Lấy host/port từ R2 (ưu tiên) hoặc dự phòng Config (không log/toast địa chỉ)
+        String host = resolveServerHost();
+        int port = resolveServerPort();
+        if (TextUtils.isEmpty(host) || "YOUR_SERVER_IP".equals(host) || port <= 0) {
+            showAlert("Chưa thể kết nối", "Không lấy được thông tin máy chủ. Vui lòng mở lại Launcher để đồng bộ.");
+            return;
+        }
+
+        // 4. Anti-Cheat: khóa cờ & ghi đè cấu hình máy chủ duy nhất
         SharedPreferenceCore prefs = new SharedPreferenceCore();
         prefs.setBoolean(getContext().getApplicationContext(), "MODIFIED_DATA", false);
         prefs.setBoolean(getContext().getApplicationContext(), "MLOADER", false);
@@ -256,8 +294,8 @@ public class HomeFragment extends Fragment {
         try {
             Wini wini = new Wini(iniFile);
             wini.put("client", "name", nick);
-            wini.put("client", "host", Config.SERVER_IP);
-            wini.put("client", "port", Config.SERVER_PORT);
+            wini.put("client", "host", host);
+            wini.put("client", "port", port);
             wini.put("client", "password", Config.SERVER_PASSWORD);
             wini.put("gui", "autoaim", false);
             wini.store();
@@ -269,13 +307,17 @@ public class HomeFragment extends Fragment {
         // Dừng nhạc sảnh trước khi vào game
         releaseLobbyMusic();
 
-        // 4. Vào game
+        // 5. Vào game
         Intent intent = new Intent(getActivity(), SAMP.class);
         startActivity(intent);
     }
 
     private void querySingleServerStatus() {
-        if ("YOUR_SERVER_IP".equals(Config.SERVER_IP)) {
+        String host = resolveServerHost();
+        int port = resolveServerPort();
+        String serverName = resolveServerName();
+
+        if (TextUtils.isEmpty(host) || "YOUR_SERVER_IP".equals(host) || port <= 0) {
             if (mServerStatus != null) {
                 mServerStatus.setText("Sẵn sàng kết nối");
             }
@@ -284,7 +326,7 @@ public class HomeFragment extends Fragment {
         new Thread(() -> {
             SampQueryAPI query = null;
             try {
-                query = new SampQueryAPI(Config.SERVER_IP, Config.SERVER_PORT);
+                query = new SampQueryAPI(host, port);
                 if (query.mo7166d()) {
                     String[] info = query.mo7164b();
                     String online = info[1];
@@ -295,7 +337,7 @@ public class HomeFragment extends Fragment {
                                 mServerStatus.setText("Trực tuyến: " + online + "/" + max + " người chơi");
                             }
                             if (mDockStatusTitle != null) {
-                                mDockStatusTitle.setText(Config.SERVER_NAME + " • " + online + "/" + max);
+                                mDockStatusTitle.setText(serverName + " • " + online + "/" + max);
                             }
                             if (mDockStatusSub != null) {
                                 mDockStatusSub.setText("Nhấn VÀO CHƠI để kết nối trực tiếp máy chủ");

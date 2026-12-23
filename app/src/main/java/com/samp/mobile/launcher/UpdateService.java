@@ -26,6 +26,7 @@ import com.downloader.Progress;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.data.FilesData;
+import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.Util;
 
 import org.json.JSONArray;
@@ -158,6 +159,19 @@ public class UpdateService extends Service {
                     mUpdateGameURL = jSONObject.getString("url_launcher");
 
                     String string = jSONObject.getString("url_cache_files");
+
+                    // Đồng bộ ngầm host/port từ R2 (không log, không hiện UI)
+                    String remoteHost = jSONObject.optString("server_host", "").trim();
+                    int remotePort = jSONObject.optInt("server_port", 0);
+                    String remoteName = jSONObject.optString("server_name", "").trim();
+                    if (!remoteHost.isEmpty() && remotePort > 0) {
+                        SharedPreferenceCore sp = new SharedPreferenceCore();
+                        sp.setString(getApplicationContext(), "REMOTE_HOST", remoteHost);
+                        sp.setInt(getApplicationContext(), "REMOTE_PORT", remotePort);
+                        if (!remoteName.isEmpty()) {
+                            sp.setString(getApplicationContext(), "REMOTE_SERVER_NAME", remoteName);
+                        }
+                    }
 
                     getFilesInfo(string);
 

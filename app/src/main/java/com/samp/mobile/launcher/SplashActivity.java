@@ -3,7 +3,6 @@ package com.samp.mobile.launcher;
 import android.animation.ObjectAnimator;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -17,9 +16,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
+import android.os.StatFs;
 import android.util.Log;
 import android.view.Surface;
 import android.view.TextureView;
@@ -36,6 +37,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
@@ -57,6 +59,7 @@ import javax.microedition.khronos.opengles.GL10;
 public class SplashActivity extends AppCompatActivity {
 
     private static final String PREF_BGM_MUTED = "BGM_MUTED";
+    private static final long MIN_FREE_BYTES = 200L * 1024L * 1024L;
 
     private static final Set<String> FORBIDDEN_DIRS = new HashSet<>(Arrays.asList(
             "monetloader", "cleo", "modloader", "scripts", "aml"
@@ -76,18 +79,18 @@ public class SplashActivity extends AppCompatActivity {
 
     public int mGpuType;
     SharedPreferences prefs = null;
-    AlertDialog.Builder builder;
-    private AlertDialog mActiveDialog;
 
     private boolean mGpuChecked = false;
-    private boolean mDialogShown = false;
     private boolean mNavigating = false;
+    private boolean mIsDownloadingData = false;
+    private String mGpuLabel = "";
 
     // UI Loading
     private TextView mStatusText;
     private TextView mPercentText;
     private ProgressBar mProgressBar;
     private TextView mMetaText;
+    private View mErrorPanel;
 
     // Video nền MP4
     private TextureView mVideoView;
@@ -107,7 +110,7 @@ public class SplashActivity extends AppCompatActivity {
     private final ServiceConnection mConnection = new ServiceConnection() {
         public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
             mService = new Messenger(iBinder);
-            updateLoadingUI("Đang kiểm tra cập nhật dữ liệu...", 72, "Đồng bộ tệp chuẩn từ máy chủ");
+            updateLoadingUI("Đang kiểm tra dữ liệu máy chủ...", 38, "Đối chiếu danh sách tệp R2");
             checkUpdate();
         }
 
@@ -119,7 +122,7 @@ public class SplashActivity extends AppCompatActivity {
     public IncomingHandler mInHandler;
     public Messenger mMessenger;
     public Messenger mService;
-
+    private final Handler mUiHandler = new Handler(Looper.getMainLooper());
     private boolean mIsBind;
 
     @Override
@@ -129,58 +132,97 @@ public class SplashActivity extends AppCompatActivity {
 
         Config.currentContext = this;
         prefs = getSharedPreferences(getPackageName(), MODE_PRIVATE);
-        builder = new AlertDialog.Builder(this);
 
         mStatusText = findViewById(R.id.splash_status);
         mPercentText = findViewById(R.id.splash_percent);
         mProgressBar = findViewById(R.id.splash_progress);
         mMetaText = findViewById(R.id.splash_meta);
+        mErrorPanel = findViewById(R.id.splash_error_panel);
         mVideoView = findViewById(R.id.splash_video);
         mVinylView = findViewById(R.id.splash_vinyl);
         mMusicStateText = findViewById(R.id.splash_music_state);
         mMusicPill = findViewById(R.id.splash_music_pill);
 
+        View btnRetry = findViewById(R.id.splash_btn_retry);
+        View btnExit = findViewById(R.id.splash_btn_exit);
+        if (btnRetry != null) {
+            btnRetry.setOnClickListener(v -> retryStartup());
+        }
+        if (btnExit != null) {
+            btnExit.setOnClickListener(v -> {
+                FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
+                finishAndRemoveTask();
+                System.exit(0);
+            });
+        }
+
         setupBackgroundVideo();
         setupLoadingMusic();
 
-        // Anti-Cheat: quét và xóa ngầm thư mục/file mod lạ khi mở launcher
-        cleanForbiddenModsAsync();
-
-        if (!Util.isNetworkConnected(Config.currentContext)) {
-            updateLoadingUI("Không có kết nối mạng", 0, "Vui lòng kiểm tra Wi-Fi hoặc 4G");
-            mActiveDialog = builder.setTitle("Không có kết nối mạng")
-                    .setMessage("Vui lòng bật Wi-Fi hoặc dữ liệu di động rồi mở lại launcher.")
-                    .setCancelable(false)
-                    .setPositiveButton("Thoát", new DialogInterface.OnClickListener() {
-                        public void onClick(DialogInterface dialog, int id) {
-                            dialog.dismiss();
-                            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
-                            finishAndRemoveTask();
-                            System.exit(0);
-                        }
-                    })
-                    .show();
-            return;
-        }
-
-        mInHandler = new IncomingHandler();
+        mInHandler = new IncomingHandler(Looper.getMainLooper());
         mMessenger = new Messenger(mInHandler);
 
-        updateLoadingUI("Đang kiểm tra phần cứng đồ họa...", 28, "Phát hiện định dạng texture GPU");
+        startChecks();
+    }
 
+    private void startChecks() {
+        hideErrorPanel();
+        mIsDownloadingData = false;
+        updateLoadingUI("Đang khởi tạo & dọn tệp tạm...", 10, "Chuẩn bị kiểm tra môi trường");
+
+        new Thread(() -> {
+            int removedTmp = cleanTempFiles(getExternalFilesDir(null));
+            long freeBytes = getFreeStorageBytes();
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+
+                if (freeBytes < MIN_FREE_BYTES) {
+                    long freeMb = Math.max(0L, freeBytes / (1024L * 1024L));
+                    showErrorPanel(15, "Không đủ dung lượng trống",
+                            "Còn " + freeMb + " MB (cần ít nhất 200 MB)");
+                    return;
+                }
+
+                if (!Util.isNetworkConnected(Config.currentContext)) {
+                    showErrorPanel(20, "Mất kết nối mạng",
+                            "Vui lòng bật Wi-Fi hoặc 4G/5G rồi bấm Thử lại");
+                    return;
+                }
+
+                String tmpInfo = removedTmp > 0 ? ("Đã dọn " + removedTmp + " file tạm • ") : "";
+                updateLoadingUI("Đang kiểm tra phần cứng đồ họa...", 28,
+                        tmpInfo + String.format(Locale.US, "Khả dụng %.1f GB", freeBytes / (1024.0 * 1024.0 * 1024.0)));
+
+                if (mGpuChecked) {
+                    proceedAfterGpu();
+                } else {
+                    initGpuDetection();
+                }
+            });
+        }).start();
+    }
+
+    private void retryStartup() {
+        if (!Util.isNetworkConnected(Config.currentContext)) {
+            showErrorPanel(20, "Vẫn chưa có kết nối mạng",
+                    "Vui lòng kiểm tra Wi-Fi hoặc dữ liệu di động rồi bấm Thử lại");
+            return;
+        }
+        startChecks();
+    }
+
+    private void initGpuDetection() {
         GLSurfaceView.Renderer mGlRenderer = new GLSurfaceView.Renderer() {
             @Override
             public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
-                if (mGpuChecked) {
-                    return;
-                }
+                if (mGpuChecked) return;
                 mGpuChecked = true;
 
                 UpdateActivity.eGPUType egputype;
                 String glGetString = gl10.glGetString(GL10.GL_EXTENSIONS);
-                if (glGetString == null) {
-                    glGetString = "";
-                }
+                if (glGetString == null) glGetString = "";
+
                 if (glGetString.contains("GL_IMG_texture_compression_pvrtc")) {
                     egputype = UpdateActivity.eGPUType.PVR;
                     mGpuType = 3;
@@ -193,65 +235,104 @@ public class SplashActivity extends AppCompatActivity {
                     egputype = UpdateActivity.eGPUType.ETC;
                     mGpuType = 2;
                 }
-                Log.e("x1y2z", "GPU name: " + glGetString);
-                Log.e("x1y2z", "GPU type: " + egputype.name());
-                new SharedPreferenceCore().setString(getApplicationContext(), "GPU_TYPE", egputype.name());
+                mGpuLabel = egputype.name();
+                Log.e("x1y2z", "GPU type: " + mGpuLabel);
+                new SharedPreferenceCore().setString(getApplicationContext(), "GPU_TYPE", mGpuLabel);
 
-                final String gpuLabel = egputype.name();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (isFinishing() || isDestroyed()) {
-                            return;
-                        }
-                        updateLoadingUI("Đang kết nối máy chủ dữ liệu...", 54, "Đồ họa: " + gpuLabel + " • Bảo mật tệp gốc");
-                        if (isPermissionsGranted()) {
-                            bindUpdateService();
-                        } else {
-                            ActivityCompat.requestPermissions(SplashActivity.this, permissions, 1);
-                        }
-                    }
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    proceedAfterGpu();
                 });
             }
 
             @Override
-            public void onSurfaceChanged(GL10 gl10, int i, int i1) {
-            }
+            public void onSurfaceChanged(GL10 gl10, int i, int i1) {}
 
             @Override
-            public void onDrawFrame(GL10 gl10) {
-            }
+            public void onDrawFrame(GL10 gl10) {}
         };
 
         ConstraintLayout gpuLayout = findViewById(R.id.gpu);
-        GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
-        mGlSurfaceView.setEGLContextClientVersion(2);
-        mGlSurfaceView.setRenderer(mGlRenderer);
-        gpuLayout.addView(mGlSurfaceView);
+        if (gpuLayout != null) {
+            gpuLayout.removeAllViews();
+            GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
+            mGlSurfaceView.setEGLContextClientVersion(2);
+            mGlSurfaceView.setRenderer(mGlRenderer);
+            gpuLayout.addView(mGlSurfaceView);
+        } else {
+            mGpuChecked = true;
+            mGpuType = 2;
+            mGpuLabel = "ETC";
+            proceedAfterGpu();
+        }
+    }
+
+    private void proceedAfterGpu() {
+        updateLoadingUI("Đang kết nối máy chủ dữ liệu...", 34,
+                "Đồ họa: " + mGpuLabel + " • Sẵn sàng kiểm tra R2");
+        if (isPermissionsGranted()) {
+            connectOrCheckUpdate();
+        } else {
+            ActivityCompat.requestPermissions(SplashActivity.this, permissions, 1);
+        }
+    }
+
+    private void connectOrCheckUpdate() {
+        if (mIsBind && mService != null) {
+            checkUpdate();
+        } else {
+            bindUpdateService();
+        }
     }
 
     private void updateLoadingUI(String status, int percent, String meta) {
-        if (mStatusText != null && status != null) {
-            mStatusText.setText(status);
+        if (mStatusText != null && status != null) mStatusText.setText(status);
+        if (mPercentText != null) mPercentText.setText(percent + "%");
+        if (mProgressBar != null) mProgressBar.setProgress(percent);
+        if (mMetaText != null && meta != null) mMetaText.setText(meta);
+    }
+
+    private void showErrorPanel(int percent, String title, String detail) {
+        mIsDownloadingData = false;
+        updateLoadingUI(title, percent, detail);
+        if (mErrorPanel != null) mErrorPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void hideErrorPanel() {
+        if (mErrorPanel != null) mErrorPanel.setVisibility(View.GONE);
+    }
+
+    private long getFreeStorageBytes() {
+        try {
+            File target = getExternalFilesDir(null);
+            if (target == null) target = getFilesDir();
+            StatFs stat = new StatFs(target.getPath());
+            return stat.getAvailableBytes();
+        } catch (Exception e) {
+            return Long.MAX_VALUE;
         }
-        if (mPercentText != null) {
-            mPercentText.setText(percent + "%");
+    }
+
+    private int cleanTempFiles(File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return 0;
+        int count = 0;
+        File[] children = dir.listFiles();
+        if (children == null) return 0;
+        for (File child : children) {
+            if (child.isDirectory()) {
+                count += cleanTempFiles(child);
+            } else if (child.getName().toLowerCase(Locale.US).endsWith(".tmp")) {
+                if (child.delete()) count++;
+            }
         }
-        if (mProgressBar != null) {
-            mProgressBar.setProgress(percent);
-        }
-        if (mMetaText != null && meta != null) {
-            mMetaText.setText(meta);
-        }
+        return count;
     }
 
     // ==================== VIDEO NỀN MP4 ====================
     private void setupBackgroundVideo() {
         mVideoResId = getResources().getIdentifier("bg_loading", "raw", getPackageName());
         if (mVideoView == null || mVideoResId == 0) {
-            if (mVideoView != null) {
-                mVideoView.setVisibility(View.GONE);
-            }
+            if (mVideoView != null) mVideoView.setVisibility(View.GONE);
             return;
         }
 
@@ -275,8 +356,7 @@ public class SplashActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
-            }
+            public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {}
         });
     }
 
@@ -290,16 +370,13 @@ public class SplashActivity extends AppCompatActivity {
             mVideoPlayer.setSurface(mVideoSurface);
             mVideoPlayer.setLooping(true);
             mVideoPlayer.setVolume(0f, 0f);
-            mVideoPlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-                @Override
-                public void onPrepared(MediaPlayer mp) {
-                    if (isFinishing() || isDestroyed()) {
-                        releaseVideoPlayer();
-                        return;
-                    }
-                    applyVideoCenterCrop(viewWidth, viewHeight, mp.getVideoWidth(), mp.getVideoHeight());
-                    mp.start();
+            mVideoPlayer.setOnPreparedListener(mp -> {
+                if (isFinishing() || isDestroyed()) {
+                    releaseVideoPlayer();
+                    return;
                 }
+                applyVideoCenterCrop(viewWidth, viewHeight, mp.getVideoWidth(), mp.getVideoHeight());
+                mp.start();
             });
             mVideoPlayer.prepareAsync();
         } catch (Exception e) {
@@ -309,32 +386,22 @@ public class SplashActivity extends AppCompatActivity {
     }
 
     private void applyVideoCenterCrop(int viewWidth, int viewHeight, int videoWidth, int videoHeight) {
-        if (mVideoView == null || viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) {
-            return;
-        }
-        float scaleX = (float) viewWidth / videoWidth;
-        float scaleY = (float) viewHeight / videoHeight;
-        float maxScale = Math.max(scaleX, scaleY);
+        if (mVideoView == null || viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return;
+        float maxScale = Math.max((float) viewWidth / videoWidth, (float) viewHeight / videoHeight);
         float scaledW = videoWidth * maxScale;
         float scaledH = videoHeight * maxScale;
-        float dx = (viewWidth - scaledW) / 2f;
-        float dy = (viewHeight - scaledH) / 2f;
-
         Matrix matrix = new Matrix();
         matrix.setScale(scaledW / viewWidth, scaledH / viewHeight);
-        matrix.postTranslate(dx, dy);
+        matrix.postTranslate((viewWidth - scaledW) / 2f, (viewHeight - scaledH) / 2f);
         mVideoView.setTransform(matrix);
     }
 
     private void releaseVideoPlayer() {
         if (mVideoPlayer != null) {
             try {
-                if (mVideoPlayer.isPlaying()) {
-                    mVideoPlayer.stop();
-                }
+                if (mVideoPlayer.isPlaying()) mVideoPlayer.stop();
                 mVideoPlayer.release();
-            } catch (Exception ignored) {
-            }
+            } catch (Exception ignored) {}
             mVideoPlayer = null;
         }
         if (mVideoSurface != null) {
@@ -346,9 +413,7 @@ public class SplashActivity extends AppCompatActivity {
     // ==================== NHẠC NỀN + ĐĨA QUAY ====================
     private void setupLoadingMusic() {
         mBgmResId = getResources().getIdentifier("bgm_loading", "raw", getPackageName());
-        if (mMusicPill == null) {
-            return;
-        }
+        if (mMusicPill == null) return;
         if (mBgmResId == 0) {
             mMusicPill.setVisibility(View.GONE);
             return;
@@ -374,44 +439,27 @@ public class SplashActivity extends AppCompatActivity {
 
         applyBgmState();
 
-        mMusicPill.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mBgmMuted = !mBgmMuted;
-                new SharedPreferenceCore().setBoolean(getApplicationContext(), PREF_BGM_MUTED, mBgmMuted);
-                applyBgmState();
-            }
+        mMusicPill.setOnClickListener(v -> {
+            mBgmMuted = !mBgmMuted;
+            new SharedPreferenceCore().setBoolean(getApplicationContext(), PREF_BGM_MUTED, mBgmMuted);
+            applyBgmState();
         });
     }
 
     private void applyBgmState() {
         if (mBgmMuted) {
-            if (mBgmPlayer != null && mBgmPlayer.isPlaying()) {
-                mBgmPlayer.pause();
-            }
-            if (mVinylAnimator != null && mVinylAnimator.isStarted()) {
-                mVinylAnimator.pause();
-            }
-            if (mMusicStateText != null) {
-                mMusicStateText.setText("Đã tắt • Chạm để bật");
-            }
+            if (mBgmPlayer != null && mBgmPlayer.isPlaying()) mBgmPlayer.pause();
+            if (mVinylAnimator != null && mVinylAnimator.isStarted()) mVinylAnimator.pause();
+            if (mMusicStateText != null) mMusicStateText.setText("Đã tắt • Chạm để bật");
         } else {
             if (mBgmPlayer != null && !mBgmPlayer.isPlaying()) {
-                try {
-                    mBgmPlayer.start();
-                } catch (Exception ignored) {
-                }
+                try { mBgmPlayer.start(); } catch (Exception ignored) {}
             }
             if (mVinylAnimator != null) {
-                if (!mVinylAnimator.isStarted()) {
-                    mVinylAnimator.start();
-                } else {
-                    mVinylAnimator.resume();
-                }
+                if (!mVinylAnimator.isStarted()) mVinylAnimator.start();
+                else mVinylAnimator.resume();
             }
-            if (mMusicStateText != null) {
-                mMusicStateText.setText("Đang phát • Chạm để tắt");
-            }
+            if (mMusicStateText != null) mMusicStateText.setText("Đang phát • Chạm để tắt");
         }
     }
 
@@ -422,86 +470,98 @@ public class SplashActivity extends AppCompatActivity {
         }
         if (mBgmPlayer != null) {
             try {
-                if (mBgmPlayer.isPlaying()) {
-                    mBgmPlayer.stop();
-                }
+                if (mBgmPlayer.isPlaying()) mBgmPlayer.stop();
                 mBgmPlayer.release();
-            } catch (Exception ignored) {
-            }
+            } catch (Exception ignored) {}
             mBgmPlayer = null;
         }
     }
 
     // ==================== ANTI-CHEAT ====================
-    private void cleanForbiddenModsAsync() {
+    private void runAntiCheatAndGoHome() {
+        updateLoadingUI("Đang kiểm tra bảo mật Anti-Cheat...", 90, "Quét tệp & thư mục không hợp lệ");
         final Context appContext = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    File extFiles = appContext.getExternalFilesDir(null);
-                    if (extFiles != null) {
-                        cleanDirectoryRecursive(extFiles);
+        new Thread(() -> {
+            long start = System.currentTimeMillis();
+            int removed = 0;
+            try {
+                File extFiles = appContext.getExternalFilesDir(null);
+                if (extFiles != null) removed += cleanDirectoryRecursive(extFiles);
+                File[] mediaDirs = appContext.getExternalMediaDirs();
+                if (mediaDirs != null) {
+                    for (File dir : mediaDirs) {
+                        if (dir != null) removed += cleanDirectoryRecursive(dir);
                     }
-                    File[] mediaDirs = appContext.getExternalMediaDirs();
-                    if (mediaDirs != null) {
-                        for (File dir : mediaDirs) {
-                            if (dir != null) {
-                                cleanDirectoryRecursive(dir);
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w("x1y2z", "AntiCheat scan warning: " + e.getMessage());
                 }
+            } catch (Exception e) {
+                Log.w("x1y2z", "AntiCheat scan warning: " + e.getMessage());
             }
+
+            // Ép khóa toàn bộ cờ mod
+            SharedPreferenceCore sp = new SharedPreferenceCore();
+            sp.setBoolean(appContext, "AIM", false);
+            sp.setBoolean(appContext, "MODIFIED_DATA", false);
+            sp.setBoolean(appContext, "AML", false);
+            sp.setBoolean(appContext, "CLEO", false);
+            sp.setBoolean(appContext, "MLOADER", false);
+
+            long elapsed = System.currentTimeMillis() - start;
+            if (elapsed < 900L) {
+                try { Thread.sleep(900L - elapsed); } catch (InterruptedException ignored) {}
+            }
+
+            final String acMeta = removed > 0
+                    ? ("Đã loại bỏ " + removed + " tệp/thư mục không hợp lệ")
+                    : "Không phát hiện tệp chỉnh sửa trái phép";
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || mNavigating) return;
+                updateLoadingUI("Sẵn sàng vào thành phố", 100, acMeta);
+                mUiHandler.postDelayed(() -> navigateTo(MainActivity.class), 650L);
+            });
         }).start();
     }
 
-    private void cleanDirectoryRecursive(File dir) {
-        if (dir == null || !dir.exists() || !dir.isDirectory()) {
-            return;
-        }
+    private int cleanDirectoryRecursive(File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return 0;
+        int count = 0;
         File[] children = dir.listFiles();
-        if (children == null) {
-            return;
-        }
+        if (children == null) return 0;
         for (File child : children) {
             String lowerName = child.getName().toLowerCase(Locale.US);
             if (child.isDirectory()) {
                 if (FORBIDDEN_DIRS.contains(lowerName)) {
-                    deleteRecursively(child);
+                    count += deleteRecursively(child);
                     Log.i("x1y2z", "AntiCheat removed dir: " + child.getAbsolutePath());
                 } else {
-                    cleanDirectoryRecursive(child);
+                    count += cleanDirectoryRecursive(child);
                 }
             } else {
                 for (String ext : FORBIDDEN_EXTS) {
                     if (lowerName.endsWith(ext)) {
-                        //noinspection ResultOfMethodCallIgnored
-                        child.delete();
+                        if (child.delete()) count++;
                         Log.i("x1y2z", "AntiCheat removed file: " + child.getAbsolutePath());
                         break;
                     }
                 }
             }
         }
+        return count;
     }
 
-    private void deleteRecursively(File file) {
-        if (file == null || !file.exists()) {
-            return;
-        }
+    private int deleteRecursively(File file) {
+        if (file == null || !file.exists()) return 0;
+        int count = 0;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
             if (children != null) {
                 for (File child : children) {
-                    deleteRecursively(child);
+                    count += deleteRecursively(child);
                 }
             }
         }
-        //noinspection ResultOfMethodCallIgnored
-        file.delete();
+        if (file.delete()) count++;
+        return count;
     }
 
     private void bindUpdateService() {
@@ -510,111 +570,136 @@ public class SplashActivity extends AppCompatActivity {
         }
     }
 
-    private void dismissActiveDialog() {
-        if (mActiveDialog != null && mActiveDialog.isShowing()) {
-            mActiveDialog.dismiss();
-        }
-        mActiveDialog = null;
-    }
-
-    private void navigateTo(Class<?> target, String updateMode) {
-        if (mNavigating || isFinishing() || isDestroyed()) {
-            return;
-        }
+    private void navigateTo(Class<?> target) {
+        if (mNavigating || isFinishing() || isDestroyed()) return;
         mNavigating = true;
-        dismissActiveDialog();
         releaseBgmPlayer();
         releaseVideoPlayer();
-        Intent intent = new Intent(SplashActivity.this, target);
-        if (updateMode != null) {
-            intent.putExtra("mode", updateMode);
-        }
-        startActivity(intent);
+        startActivity(new Intent(SplashActivity.this, target));
         finish();
     }
 
+    private void sendToService(int what, Bundle data) {
+        if (mService == null) return;
+        Message msg = Message.obtain(null, what);
+        msg.replyTo = mMessenger;
+        if (data != null) msg.setData(data);
+        try {
+            mService.send(msg);
+        } catch (RemoteException e) {
+            showErrorPanel(35, "Mất kết nối dịch vụ cập nhật", "Vui lòng bấm Thử lại");
+        }
+    }
+
+    private void installApkUpdate(String apkPath) {
+        try {
+            File apk = new File(apkPath);
+            if (!apk.exists()) {
+                showErrorPanel(85, "Không tìm thấy tệp cập nhật", "Vui lòng bấm Thử lại");
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", apk);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            showErrorPanel(85, "Không thể mở trình cài đặt", "Kiểm tra quyền cài ứng dụng rồi bấm Thử lại");
+        }
+    }
+
     public class IncomingHandler extends Handler {
-        public IncomingHandler() {
+        public IncomingHandler(Looper looper) {
+            super(looper);
         }
 
         @Override
         public void handleMessage(@NonNull Message msg) {
             super.handleMessage(msg);
-            if (mNavigating || isFinishing() || isDestroyed()) {
-                return;
-            }
+            if (mNavigating || isFinishing() || isDestroyed()) return;
+
+            Bundle data = msg.getData();
             if (msg.what == 4) {
-                String statusStr = msg.getData().getString("status", "");
+                String statusStr = data.getString("status", "");
                 if (statusStr.isEmpty()) return;
+                boolean withProgress = data.getBoolean("withProgress", false);
+
+                if (withProgress && "DownloadGameData".equals(statusStr)) {
+                    mIsDownloadingData = true;
+                    long current = data.getLong("current", 0L);
+                    long total = Math.max(1L, data.getLong("total", 1L));
+                    long currentFile = data.getLong("currentfile", 0L) + 1;
+                    long totalFiles = Math.max(1L, data.getLong("totalfiles", 1L));
+                    String fileName = data.getString("filename", "");
+
+                    int rawPct = (int) Math.min(100, (current * 100L) / total);
+                    int uiPct = 40 + (int) (rawPct * 0.48f); // 40% -> 88%
+                    String meta = String.format(Locale.US,
+                            "Tệp %d/%d • %.1f / %.1f MB • %s",
+                            currentFile, totalFiles,
+                            current / (1024.0 * 1024.0),
+                            total / (1024.0 * 1024.0),
+                            fileName);
+                    updateLoadingUI("Đang tải dữ liệu trò chơi...", uiPct, meta);
+                    return;
+                }
+
+                if (withProgress && "DownloadGame".equals(statusStr)) {
+                    mIsDownloadingData = true;
+                    long current = data.getLong("current", 0L);
+                    long total = Math.max(1L, data.getLong("total", 1L));
+                    int rawPct = (int) Math.min(100, (current * 100L) / total);
+                    updateLoadingUI("Đang tải bản cập nhật Launcher...",
+                            40 + (int) (rawPct * 0.48f),
+                            String.format(Locale.US, "%.1f / %.1f MB",
+                                    current / (1024.0 * 1024.0),
+                                    total / (1024.0 * 1024.0)));
+                    return;
+                }
+
                 UpdateActivity.UpdateStatus valueOf = UpdateActivity.UpdateStatus.valueOf(statusStr);
                 if (valueOf == UpdateActivity.UpdateStatus.Undefined) {
-                    if (mService != null) {
-                        Message obtain = Message.obtain((Handler) null, 5);
-                        obtain.replyTo = mMessenger;
-                        try {
-                            mService.send(obtain);
-                        } catch (RemoteException e5) {
-                            e5.printStackTrace();
-                        }
-                    }
+                    sendToService(5, null);
                 } else if (valueOf == UpdateActivity.UpdateStatus.CheckUpdate) {
-                    updateLoadingUI("Đang đối chiếu dữ liệu...", 84, "Kiểm tra phiên bản & tệp tài nguyên");
-                    if (mService != null) {
-                        Message obtain2 = Message.obtain((Handler) null, 4);
-                        obtain2.replyTo = mMessenger;
-                        try {
-                            mService.send(obtain2);
-                        } catch (RemoteException e6) {
-                            e6.printStackTrace();
-                        }
-                    }
+                    updateLoadingUI("Đang đối chiếu dữ liệu...", 38, "Kiểm tra phiên bản & tệp tài nguyên");
                 }
             } else if (msg.what == 5) {
-                String statusStr = msg.getData().getString("status", "");
+                String statusStr = data.getString("status", "");
                 if (statusStr.isEmpty()) return;
-                UpdateActivity.GameStatus valueOf2 = UpdateActivity.GameStatus.valueOf(statusStr);
-                Log.i("x1y2z", "gameStatus = " + valueOf2);
+                UpdateActivity.GameStatus gameStatus = UpdateActivity.GameStatus.valueOf(statusStr);
+                Log.i("x1y2z", "gameStatus = " + gameStatus);
 
-                if (valueOf2 == UpdateActivity.GameStatus.UpdateRequired) {
-                    updateLoadingUI("Cần đồng bộ dữ liệu game", 90, "Phát hiện tệp thiếu hoặc chưa đúng bản gốc");
-                    if (!mDialogShown && !isFinishing() && !isDestroyed()) {
-                        mDialogShown = true;
-                        mActiveDialog = builder.setTitle("Cập nhật dữ liệu game")
-                                .setMessage("Dữ liệu ViceRP-VN cần được cập nhật hoặc đồng bộ lại tệp gốc.\nNhấn Tải ngay để tiếp tục.")
-                                .setCancelable(false)
-                                .setPositiveButton("Tải ngay", new DialogInterface.OnClickListener() {
-                                    public void onClick(DialogInterface dialog, int id) {
-                                        dialog.dismiss();
-                                        navigateTo(UpdateActivity.class, UpdateActivity.UpdateMode.GameDataUpdate.name());
-                                    }
-                                })
-                                .create();
-                        mActiveDialog.show();
-                    }
-                } else if (valueOf2 == UpdateActivity.GameStatus.GameUpdateRequired) {
-                    updateLoadingUI("Có phiên bản mới", 95, "Chuyển sang trình cập nhật...");
-                    navigateTo(UpdateActivity.class, UpdateActivity.UpdateMode.GameUpdate.name());
+                if (gameStatus == UpdateActivity.GameStatus.UpdateRequired) {
+                    // Tải R2 ngay trên màn Splash (không chuyển sang UpdateActivity)
+                    mIsDownloadingData = true;
+                    updateLoadingUI("Đang chuẩn bị tải dữ liệu...", 40, "Đồng bộ tệp gốc từ máy chủ");
+                    sendToService(1, null);
+                } else if (gameStatus == UpdateActivity.GameStatus.GameUpdateRequired) {
+                    mIsDownloadingData = true;
+                    updateLoadingUI("Phát hiện phiên bản mới...", 40, "Đang tải bản cập nhật...");
+                    sendToService(2, null);
+                } else if (gameStatus == UpdateActivity.GameStatus.Unknown) {
+                    showErrorPanel(38, "Không thể kết nối máy chủ cập nhật",
+                            "Kiểm tra mạng hoặc thử lại sau ít phút");
                 } else {
-                    updateLoadingUI("Sẵn sàng vào thành phố", 100, "Đang mở sảnh ViceRP-VN...");
-                    navigateTo(MainActivity.class, null);
+                    mIsDownloadingData = false;
+                    runAntiCheatAndGoHome();
                 }
+            } else if (msg.what == 1) {
+                mIsDownloadingData = false;
+                runAntiCheatAndGoHome();
+            } else if (msg.what == 2) {
+                mIsDownloadingData = false;
+                installApkUpdate(data.getString("apkPath", ""));
             }
         }
     }
 
     public void checkUpdate() {
         Log.d("x1y2z", "checkUpdate");
-        if (mService == null) {
-            return;
-        }
-        Message obtain = Message.obtain((Handler) null, 0);
-        obtain.getData().putInt("gputype", mGpuType);
-        obtain.replyTo = mMessenger;
-        try {
-            mService.send(obtain);
-        } catch (RemoteException e5) {
-            e5.printStackTrace();
-        }
+        Bundle b = new Bundle();
+        b.putInt("gputype", mGpuType);
+        sendToService(0, b);
     }
 
     public boolean isPermissionsGranted() {
@@ -629,37 +714,42 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != 1) {
-            return;
-        }
-        if (isPermissionsGranted()) {
-            bindUpdateService();
-        } else {
+        if (requestCode != 1) return;
+        if (!isPermissionsGranted()) {
             Toast.makeText(this, "Vui lòng cấp quyền để sử dụng đầy đủ tính năng (ghi âm/bộ nhớ)!", Toast.LENGTH_LONG).show();
-            bindUpdateService();
+        }
+        connectOrCheckUpdate();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mIsDownloadingData) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Thoát khi đang tải?")
+                    .setMessage("Các tệp đã tải xong sẽ được giữ lại. Lần mở sau sẽ tiếp tục tải phần còn thiếu.")
+                    .setPositiveButton("Thoát", (d, w) -> {
+                        finishAndRemoveTask();
+                        System.exit(0);
+                    })
+                    .setNegativeButton("Tiếp tục tải", null)
+                    .show();
+        } else {
+            super.onBackPressed();
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        if (mBgmPlayer != null && mBgmPlayer.isPlaying()) {
-            mBgmPlayer.pause();
-        }
-        if (mVinylAnimator != null && mVinylAnimator.isStarted()) {
-            mVinylAnimator.pause();
-        }
-        if (mVideoPlayer != null && mVideoPlayer.isPlaying()) {
-            mVideoPlayer.pause();
-        }
+        if (mBgmPlayer != null && mBgmPlayer.isPlaying()) mBgmPlayer.pause();
+        if (mVinylAnimator != null && mVinylAnimator.isStarted()) mVinylAnimator.pause();
+        if (mVideoPlayer != null && mVideoPlayer.isPlaying()) mVideoPlayer.pause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (prefs == null) {
-            prefs = getSharedPreferences(getPackageName(), MODE_PRIVATE);
-        }
+        if (prefs == null) prefs = getSharedPreferences(getPackageName(), MODE_PRIVATE);
         SharedPreferenceCore sp = new SharedPreferenceCore();
         if (prefs.getBoolean("firstrun", true)) {
             sp.setInt(getApplicationContext(), "FPS_LIMIT", 60);
@@ -667,7 +757,6 @@ public class SplashActivity extends AppCompatActivity {
             sp.setInt(getApplicationContext(), "VERSION", 0);
             prefs.edit().putBoolean("firstrun", false).commit();
         }
-        // Anti-Cheat: luôn ép tắt các cờ mod/cheat ở mỗi lần mở lại app
         sp.setBoolean(getApplicationContext(), "AIM", false);
         sp.setBoolean(getApplicationContext(), "MODIFIED_DATA", false);
         sp.setBoolean(getApplicationContext(), "AML", false);
@@ -675,10 +764,7 @@ public class SplashActivity extends AppCompatActivity {
         sp.setBoolean(getApplicationContext(), "MLOADER", false);
 
         if (mVideoPlayer != null && !mVideoPlayer.isPlaying() && !mNavigating) {
-            try {
-                mVideoPlayer.start();
-            } catch (Exception ignored) {
-            }
+            try { mVideoPlayer.start(); } catch (Exception ignored) {}
         }
         if (!mNavigating && mBgmResId != 0) {
             mBgmMuted = sp.getBoolean(getApplicationContext(), PREF_BGM_MUTED);
@@ -688,12 +774,12 @@ public class SplashActivity extends AppCompatActivity {
 
     @Override
     public void onDestroy() {
-        dismissActiveDialog();
+        mUiHandler.removeCallbacksAndMessages(null);
         releaseBgmPlayer();
         releaseVideoPlayer();
         super.onDestroy();
         if (mIsBind) {
-            unbindService(mConnection);
+            try { unbindService(mConnection); } catch (Exception ignored) {}
             mIsBind = false;
         }
     }

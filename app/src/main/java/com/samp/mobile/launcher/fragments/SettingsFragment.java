@@ -31,7 +31,7 @@ import androidx.fragment.app.Fragment;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.MainActivity;
-import com.samp.mobile.launcher.UpdateActivity;
+import com.samp.mobile.launcher.SplashActivity;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 
 import org.ini4j.Wini;
@@ -110,7 +110,7 @@ public class SettingsFragment extends Fragment {
             mVersionInfoText.setText("Phiên bản Launcher: " + appVersion + " • ViceRP-VN");
         }
 
-        // Nút Kiểm tra / Sửa lỗi game
+        // Nút Kiểm tra / Sửa lỗi game (dùng chung màn SplashActivity)
         if (mRepairGameBtn != null) {
             mRepairGameBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -122,9 +122,9 @@ public class SettingsFragment extends Fragment {
                                 @Override
                                 public void onClick(DialogInterface dialog, int which) {
                                     dialog.dismiss();
-                                    Intent intent = new Intent(requireContext(), UpdateActivity.class);
-                                    intent.putExtra("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
+                                    Intent intent = new Intent(requireContext(), SplashActivity.class);
                                     startActivity(intent);
+                                    requireActivity().finish();
                                 }
                             })
                             .setNegativeButton("Hủy", null)
