@@ -1,8 +1,6 @@
 #include "gui.h"
 #include<algorithm>
 
-extern void FLog(const char* fmt, ...);
-
 Widget::Widget()
 {
 	m_parent = nullptr;
@@ -186,9 +184,6 @@ void Widget::draw(ImGuiRenderer* renderer)
 			Widget* child = m_children[i];
 			if (child && child->visible())
 			{
-				if (m_parent == nullptr) {
-					FLog("UI child %d draw", (int)i);
-				}
 				child->draw(renderer);
 			}
 		}

@@ -1882,6 +1882,13 @@ void InstallSpecialHooks()
 	CHook::InlineHook("_ZN25CCustomBuildingDNPipeline18CustomPipeRenderCBEP10RwResEntryPvhj", &CCustomBuildingDNPipeline__CustomPipeRenderCB_hook, &CCustomBuildingDNPipeline__CustomPipeRenderCB);
 }
 
+void (*CPhysical__RemoveAndAdd)(CPhysical* thiz);
+void CPhysical__RemoveAndAdd_hook(CPhysical* thiz)
+{
+    if (!thiz || !thiz->m_matrix) return;
+    CPhysical__RemoveAndAdd(thiz);
+}
+
 void InstallHooks()
 {
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
@@ -1966,6 +1973,7 @@ void InstallHooks()
     CHook::InlineHook("_ZN5CDraw6SetFOVEfb", &CDraw__SetFOV_hook, &CDraw__SetFOV);
 
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
+    CHook::InlineHook("_ZN9CPhysical12RemoveAndAddEv", &CPhysical__RemoveAndAdd_hook, &CPhysical__RemoveAndAdd);
 
 /*#if VER_x32
     CHook::InstallPLT( g_libGTASA + 0x66F3D4, &mpg123_param_hook, &mpg123_param);

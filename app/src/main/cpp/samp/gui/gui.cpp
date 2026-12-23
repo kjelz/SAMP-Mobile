@@ -131,19 +131,11 @@ void UI::drawList()
 {
 	if (!visible()) return;
 
-	FLog("UI: PlayerTags");
 	if (pPlayerTags) pPlayerTags->Render(renderer());
-
-	FLog("UI: TextLabelPool");
 	if (pNetGame && pNetGame->GetTextLabelPool()) pNetGame->GetTextLabelPool()->Render(renderer());
-
-	FLog("UI: PlayerBubblePool");
 	if (pNetGame && pNetGame->GetPlayerBubblePool()) pNetGame->GetPlayerBubblePool()->Render(renderer());
 
-	FLog("UI: draw widgets");
 	draw(renderer());
-
-	FLog("UI: drawList done");
 }
 
 void UI::touchEvent(const ImVec2& pos, TouchType type)
