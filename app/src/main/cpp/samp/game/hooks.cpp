@@ -249,7 +249,7 @@ static bool IsInGameHUDVisible()
         return false;
     if (pNetGame->GetGameState() != GAMESTATE_CONNECTED) return false;
     CPlayerPool* pp = pNetGame->GetPlayerPool();
-    if (!pp || !pp->GetLocalPlayer() || !pp->GetLocalPlayer()->IsActive()) return false;
+    if (!pp || !pp->GetLocalPlayer() || !pp->GetLocalPlayer()->GetPlayerPed()) return false;
     return true;
 }
 
