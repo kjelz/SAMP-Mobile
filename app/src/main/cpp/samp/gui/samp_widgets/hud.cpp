@@ -516,36 +516,39 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
             pMin, pMax,
             ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);
 
-        // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>]
-        float br = ds.y * 0.029f;
-        float bx = ds.x * 0.139f;
-        float by = ds.y * 0.046f;
+        // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>] (tự ẩn khi mở chat)
+        if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
+        {
+            float br = ds.y * 0.029f;
+            float bx = ds.x * 0.139f;
+            float by = ds.y * 0.046f;
 
-        renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(15, 20, 30, 120), 28);
-        renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 165), 28, std::max(1.2f, 1.5f * sc));
+            renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(15, 20, 30, 120), 28);
+            renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 165), 28, std::max(1.2f, 1.5f * sc));
 
-        float s = br * 0.44f;
-        ImColor icoCol(255, 255, 255, 220);
-        ImVec2 p0(bx - s,         by - s * 0.65f);
-        ImVec2 p1(bx - s * 0.33f, by - s * 0.90f);
-        ImVec2 p2(bx + s * 0.33f, by - s * 0.65f);
-        ImVec2 p3(bx + s,         by - s * 0.90f);
-        ImVec2 p4(bx + s,         by + s * 0.65f);
-        ImVec2 p5(bx + s * 0.33f, by + s * 0.90f);
-        ImVec2 p6(bx - s * 0.33f, by + s * 0.65f);
-        ImVec2 p7(bx - s,         by + s * 0.90f);
+            float s = br * 0.44f;
+            ImColor icoCol(255, 255, 255, 220);
+            ImVec2 p0(bx - s,         by - s * 0.65f);
+            ImVec2 p1(bx - s * 0.33f, by - s * 0.90f);
+            ImVec2 p2(bx + s * 0.33f, by - s * 0.65f);
+            ImVec2 p3(bx + s,         by - s * 0.90f);
+            ImVec2 p4(bx + s,         by + s * 0.65f);
+            ImVec2 p5(bx + s * 0.33f, by + s * 0.90f);
+            ImVec2 p6(bx - s * 0.33f, by + s * 0.65f);
+            ImVec2 p7(bx - s,         by + s * 0.90f);
 
-        float lt = std::max(1.1f, 1.3f * sc);
-        renderer->m_drawList->AddLine(p0, p1, icoCol, lt);
-        renderer->m_drawList->AddLine(p1, p2, icoCol, lt);
-        renderer->m_drawList->AddLine(p2, p3, icoCol, lt);
-        renderer->m_drawList->AddLine(p3, p4, icoCol, lt);
-        renderer->m_drawList->AddLine(p4, p5, icoCol, lt);
-        renderer->m_drawList->AddLine(p5, p6, icoCol, lt);
-        renderer->m_drawList->AddLine(p6, p7, icoCol, lt);
-        renderer->m_drawList->AddLine(p7, p0, icoCol, lt);
-        renderer->m_drawList->AddLine(p1, p6, icoCol, lt * 0.85f);
-        renderer->m_drawList->AddLine(p2, p5, icoCol, lt * 0.85f);
+            float lt = std::max(1.1f, 1.3f * sc);
+            renderer->m_drawList->AddLine(p0, p1, icoCol, lt);
+            renderer->m_drawList->AddLine(p1, p2, icoCol, lt);
+            renderer->m_drawList->AddLine(p2, p3, icoCol, lt);
+            renderer->m_drawList->AddLine(p3, p4, icoCol, lt);
+            renderer->m_drawList->AddLine(p4, p5, icoCol, lt);
+            renderer->m_drawList->AddLine(p5, p6, icoCol, lt);
+            renderer->m_drawList->AddLine(p6, p7, icoCol, lt);
+            renderer->m_drawList->AddLine(p7, p0, icoCol, lt);
+            renderer->m_drawList->AddLine(p1, p6, icoCol, lt * 0.85f);
+            renderer->m_drawList->AddLine(p2, p5, icoCol, lt * 0.85f);
+        }
     }
 
     // Đồng hồ tốc độ NFS (chỉ hiện khi động cơ xe đang nổ)

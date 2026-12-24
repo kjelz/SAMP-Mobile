@@ -151,7 +151,7 @@ void OButton::draw(ImGuiRenderer* renderer)
         }
 
         //Set >> to position
-        this->setPosition(ImVec2(15.0f, 15.0f));
+        this->setPosition(ImVec2(15.0f, 0.0f));
 }
 
 void OButton::touchPopEvent()

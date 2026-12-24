@@ -149,10 +149,10 @@ static bool g_bDrawingRadarMask = false;
 static void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
 {
     ImVec2 ds = pUI ? pUI->displaySize() : ImVec2(1920.0f, 1080.0f);
-    rx = ds.x * 0.020f;
     rw = ds.x * 0.165f;
-    rh = rw / 1.55f;                // luôn chữ nhật ngang chuẩn GTA 5
-    ry = ds.y - rh - ds.y * 0.045f; // neo sát góc dưới-trái
+    rh = rw / 1.55f;
+    rx = ds.x - rw - ds.x * 0.080f; // nằm ngay bên trái logo ViceRP
+    ry = ds.y * 0.025f;             // sát mép trên
 }
 
 void (*CRadar__TransformRadarPointToScreenSpace)(CVector2D& out, const CVector2D& in);
@@ -242,10 +242,20 @@ float CRadar__LimitRadarPoint_hook(CVector2D& point)
     return CRadar__LimitRadarPoint(point);
 }
 
+static bool IsInGameHUDVisible()
+{
+    if (!pUI || !pNetGame) return false;
+    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
+        return false;
+    if (pNetGame->GetGameState() != GAMESTATE_CONNECTED) return false;
+    CPlayerPool* pp = pNetGame->GetPlayerPool();
+    if (!pp || !pp->GetLocalPlayer() || !pp->GetLocalPlayer()->IsActive()) return false;
+    return true;
+}
+
 void DrawMiniRadarGTA5()
 {
-    if (!pUI) return;
-    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
+    if (!IsInGameHUDVisible())
         return;
 
     ImVec2 ds = pUI->displaySize();
@@ -280,6 +290,35 @@ void DrawMiniRadarGTA5()
     g_bDrawingMiniRadar = false;
 }
 
+static bool IsPointInMapButton(float x, float y)
+{
+	if (!pUI) return false;
+	ImVec2 ds = pUI->displaySize();
+	float br = ds.y * 0.029f;
+	float bx = ds.x * 0.139f;
+	float by = ds.y * 0.046f;
+	float dx = x - bx;
+	float dy = y - by;
+	return (dx * dx + dy * dy) <= (br * br * 1.25f);
+}
+
+static void OpenPauseMap()
+{
+#if !VER_x32
+	void* menuMgr = reinterpret_cast<void*>(g_libGTASA + 0xC1DE40);
+	CHook::CallFunction<void>(g_libGTASA + 0x517B30, menuMgr);            // CMenuManager::SwitchMenuOnAndOff()
+	CHook::CallFunction<void>(g_libGTASA + 0x5169A4, menuMgr, (int8_t)5); // CMenuManager::SwitchToNewScreen(5 = MAP)
+#endif
+}
+
+bool (*CWidgetRadar__IsHeldDown)(void* thiz);
+bool CWidgetRadar__IsHeldDown_hook(void* thiz)
+{
+	return false; // chặn chạm minimap góc dưới-trái tự mở map lớn
+}
+
+static bool g_bRequestOpenMap = false;
+
 void Render2dStuff()
 {
     if( CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x001BB7F4 + 1 : 0x24EA90)) ) // emu_IsAltRenderTarget()
@@ -293,13 +332,16 @@ void Render2dStuff()
     RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(rwRENDERSTATENARENDERSTATE));
     RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
 
-    //((void (*)()) (g_libGTASA + (VER_x32 ? 0x00437B0C + 1 : 0x51CFF0)))(); // CHud::DrawRadar
-    //CHook::CallFunction<void>("_ZN4CHud14DrawScriptTextEh", true);
+    if (g_bRequestOpenMap)
+    {
+        g_bRequestOpenMap = false;
+        OpenPauseMap();
+    }
+
     // Ẩn HUD gốc, chỉ vẽ minimap chữ nhật và tâm ngắm
     DrawMiniRadarGTA5();
     CHook::CallFunction<void>("_ZN4CHud14DrawCrossHairsEv");
-    //	GPS::Draw();
-    //
+
     if (CTouchInterface::m_pWidgets)
     {
         CWidgetGta* savedPlayerInfo = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_PLAYER_INFO];
@@ -611,32 +653,6 @@ uint32_t CHudColours__GetIntColour(uintptr* thiz, uint8 colour_id)
 
 /* =============================================================================== */
 
-static bool IsPointInMapButton(float x, float y)
-{
-	if (!pUI) return false;
-	ImVec2 ds = pUI->displaySize();
-	float br = ds.y * 0.029f;
-	float bx = ds.x * 0.139f;
-	float by = ds.y * 0.046f;
-	float dx = x - bx;
-	float dy = y - by;
-	return (dx * dx + dy * dy) <= (br * br * 1.25f);
-}
-
-static void OpenPauseMap()
-{
-#if !VER_x32
-	void* menuMgr = reinterpret_cast<void*>(g_libGTASA + 0xC1DE40);
-	CHook::CallFunction<void>(g_libGTASA + 0x517B30, menuMgr);            // CMenuManager::SwitchMenuOnAndOff()
-	CHook::CallFunction<void>(g_libGTASA + 0x5169A4, menuMgr, (int8_t)5); // CMenuManager::SwitchToNewScreen(5 = MAP)
-#endif
-}
-
-bool (*CWidgetRadar__IsHeldDown)(void* thiz);
-bool CWidgetRadar__IsHeldDown_hook(void* thiz)
-{
-	return false; // chặn chạm minimap góc dưới-trái tự mở map lớn
-}
 
 void (*AND_TouchEvent)(int type, int num, int posX, int posY);
 void AND_TouchEvent_hook(int type, int num, int posX, int posY)
@@ -668,10 +684,10 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 			return;
 		}
 
-		// Bấm nút tròn [Map] trên-trái để mở map lớn
-		if (IsPointInMapButton((float)posX, (float)posY)) {
+		// Bấm nút tròn [Map] trên-trái để mở map lớn (xử lý bên luồng Render2dStuff)
+		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
 			if (type == 1) { // pop/release
-				OpenPauseMap();
+				g_bRequestOpenMap = true;
 			}
 			return;
 		}

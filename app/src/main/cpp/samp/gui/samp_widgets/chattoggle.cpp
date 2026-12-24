@@ -4,6 +4,16 @@
 
 extern UI* pUI;
 
+namespace
+{
+#ifdef ImDrawFlags_RoundCornersAll
+    constexpr int kRoundAll = ImDrawFlags_RoundCornersAll;
+#else
+    constexpr int kRoundAll = 15;
+#endif
+    constexpr float kPi = 3.14159265f;
+}
+
 ChatToggleButton::ChatToggleButton()
     : Button("", UISettings::fontSize() / 2)
 {
@@ -21,17 +31,24 @@ void ChatToggleButton::draw(ImGuiRenderer* renderer)
     float r = std::min(w, h) * 0.44f;
     float stroke = std::max(1.0f, r * 0.085f);
 
-    bool isOpen = (pUI && pUI->chat()) ? pUI->chat()->visible() : false;
+    bool isOpen = (pUI && pUI->chat()) ? pUI->chat()->isChatOpen() : false;
+    bool isLoading = (pUI && pUI->chat()) ? pUI->chat()->isLoading() : false;
 
-    ImColor bg = isOpen ? ImColor(28, 16, 22, 130) : ImColor(16, 18, 22, 105);
-    ImColor border = isOpen ? ImColor(230, 30, 77, 235) : ImColor(255, 255, 255, 130);
-    ImColor iconCol = isOpen ? ImColor(230, 30, 77, 245) : ImColor(255, 255, 255, 235);
-
-    if (isOpen)
-        renderer->m_drawList->AddCircle(center, r + stroke * 1.4f, ImColor(230, 30, 77, 55), 32, stroke * 1.8f);
+    ImColor bg = isOpen ? ImColor(24, 28, 36, 175) : ImColor(16, 18, 22, 125);
+    ImColor border = isOpen ? ImColor(255, 255, 255, 210) : ImColor(255, 255, 255, 145);
+    ImColor iconCol = isOpen ? ImColor(255, 255, 255, 245) : ImColor(255, 255, 255, 225);
 
     renderer->m_drawList->AddCircleFilled(center, r, bg, 32);
     renderer->m_drawList->AddCircle(center, r, border, 32, stroke);
+
+    // Vòng xoay lazy-loading khi đang mở chat
+    if (isLoading && pUI && pUI->chat())
+    {
+        float startA = pUI->chat()->animClock() * 8.0f;
+        renderer->m_drawList->PathClear();
+        renderer->m_drawList->PathArcTo(center, r + stroke * 1.3f, startA, startA + kPi * 1.15f, 20);
+        renderer->m_drawList->PathStroke(ImColor(160, 220, 255, 240), false, stroke * 1.4f);
+    }
 
     float bx = r * 0.46f;
     float byTop = center.y - r * 0.34f;
@@ -41,7 +58,7 @@ void ChatToggleButton::draw(ImGuiRenderer* renderer)
     renderer->m_drawList->AddRect(
         ImVec2(center.x - bx, byTop),
         ImVec2(center.x + bx, byBot),
-        iconCol, r * 0.16f, 0, stroke * 1.05f);
+        iconCol, r * 0.16f, kRoundAll, stroke * 1.05f);
 
     renderer->m_drawList->AddLine(
         ImVec2(tailX, byBot - stroke * 0.3f),
@@ -51,23 +68,12 @@ void ChatToggleButton::draw(ImGuiRenderer* renderer)
         ImVec2(tailX - r * 0.12f, byBot + r * 0.20f),
         ImVec2(tailX + r * 0.18f, byBot - stroke * 0.3f),
         iconCol, stroke * 1.05f);
-
-    float ly1 = byTop + (byBot - byTop) * 0.36f;
-    float ly2 = byTop + (byBot - byTop) * 0.66f;
-    renderer->m_drawList->AddLine(
-        ImVec2(center.x - bx * 0.56f, ly1),
-        ImVec2(center.x + bx * 0.56f, ly1),
-        iconCol, stroke * 0.9f);
-    renderer->m_drawList->AddLine(
-        ImVec2(center.x - bx * 0.56f, ly2),
-        ImVec2(center.x + bx * 0.22f, ly2),
-        iconCol, stroke * 0.9f);
 }
 
 void ChatToggleButton::touchPopEvent()
 {
     if (pUI && pUI->chat())
     {
-        pUI->chat()->setVisible(!pUI->chat()->visible());
+        pUI->chat()->toggleChat();
     }
 }

@@ -89,7 +89,7 @@ bool UI::initialize()
         m_playerTabList->setMaxSize(UISettings::dialogMaxSize());
         m_playerTabList->setVisible(false);
 
-    label = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+    label = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2.6f);
     pUI->addChild(label);
 
     label2 = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
@@ -196,15 +196,23 @@ extern CGame *pGame;
 extern CSettings* pSettings;
 void UI::renderDebug()
 {
-    if(!pSettings->Get().iFPSCounter) return;
+    if (!pSettings->Get().iFPSCounter || !pUI) return;
+
+    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
+    {
+        label->setText(" ");
+        return;
+    }
 
     char szStr[30];
     ImVec2 ds = pUI->displaySize();
-    ImVec2 pos = ImVec2(ds.x * 0.020f, ds.y * 0.095f);
+    float rw = ds.x * 0.165f;
+    float rx = ds.x - rw - ds.x * 0.080f;
+    ImVec2 pos = ImVec2(rx, ds.y * 0.010f); // gọn ngay trên đầu minimap (map bắt đầu ở 0.042f)
 
     static float fps = 120.f;
     static auto lastTick = CTimer::m_snTimeInMillisecondsNonClipped;
-    if(CTimer::m_snTimeInMillisecondsNonClipped - lastTick > 500) {
+    if (CTimer::m_snTimeInMillisecondsNonClipped - lastTick > 500) {
         lastTick = CTimer::m_snTimeInMillisecondsNonClipped;
         fps = std::clamp(CTimer::game_FPS, 10.f, (float) 120);
     }
