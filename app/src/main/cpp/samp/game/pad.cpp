@@ -196,23 +196,6 @@ uint32_t CPad__MeleeAttackJustDown_hook(uintptr_t thiz)
 	else
 	{
 		uint32_t dwResult = CPad__MeleeAttackJustDown(thiz);
-
-		// LOG TẠM: xem nút nào đang được chạm khi có đòn đấm
-		if (dwResult)
-		{
-			FLog("PAD: melee=%u", dwResult);
-			for (int i = 0; i < WidgetIDs::NUM_WIDGETS; i++)
-			{
-				CWidgetGta* w = CTouchInterface::m_pWidgets[i];
-				if (!w) continue;
-
-				bool bTouched = w->IsTouched(nullptr);
-				bool bReleased = w->IsReleased(nullptr);
-				if (bTouched || bReleased)
-					FLog("PAD: widget %d touched=%d released=%d", i, bTouched, bReleased);
-			}
-		}
-
 		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = dwResult;
 		return dwResult;
 	}

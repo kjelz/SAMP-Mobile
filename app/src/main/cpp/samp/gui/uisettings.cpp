@@ -14,7 +14,7 @@ ImVec2 UISettings::m_baseSize = ImVec2(640.0f, 480.0f);
 ImVec2 UISettings::m_scaleFactor = ImVec2(1.0f, 1.0f);
 
 /* font */
-float UISettings::m_fontSize = 30.0f;//26.0f;//24.0f;
+float UISettings::m_fontSize = 30.0f;
 float UISettings::m_outlineSize = 2.0f;
 
 /* ////////////////// pos & size ////////////////// */
@@ -23,22 +23,22 @@ float UISettings::m_outlineSize = 2.0f;
 float UISettings::m_padding = 15.0f;
 
 /* keyboard */
-ImVec2 UISettings::m_keyboardPos = ImVec2(0.0f, 180.0f/*180.0f*/);
-ImVec2 UISettings::m_keyboardSize = ImVec2(640.0f, 300.0f);//ImVec2(640.0f, 300.0f);
-float UISettings::m_keyboardRowHeight = 52.0f;//52.0f;
+ImVec2 UISettings::m_keyboardPos = ImVec2(0.0f, 180.0f);
+ImVec2 UISettings::m_keyboardSize = ImVec2(640.0f, 300.0f);
+float UISettings::m_keyboardRowHeight = 52.0f;
 
 /* splashscreen */
 ImVec2 UISettings::m_splashscreenLogoPos;
 ImVec2 UISettings::m_splashscreenLogoSize = ImVec2(640.0f, 480.0f);
-ImVec2 UISettings::m_splashScreenPBarPos = ImVec2(100.0f, 460.0f);//ImVec2(100.0f, 380.0f);
+ImVec2 UISettings::m_splashScreenPBarPos = ImVec2(100.0f, 460.0f);
 ImVec2 UISettings::m_splashScreenPBarSize = ImVec2(440.0f, 10.0f);
 
-/* chat */
+/* chat: đẩy sát góc trên trái ngay dưới hàng 3 nút [Chat] [Mic] [>>] */
 int UISettings::m_chatDispMesssages = 9;
 int UISettings::m_chatMaxMessages = 30;
-ImVec2 UISettings::m_chatPos = ImVec2(100.0f, 10.0f);
-ImVec2 UISettings::m_chatSize = ImVec2(400.0f, 0.0f);
-ImVec2 UISettings::m_chatItemSize = ImVec2(400.0f, 13.0f);
+ImVec2 UISettings::m_chatPos = ImVec2(6.0f, 42.0f);
+ImVec2 UISettings::m_chatSize = ImVec2(320.0f, 0.0f);
+ImVec2 UISettings::m_chatItemSize = ImVec2(320.0f, 13.0f);
 
 /* spawn */
 ImVec2 UISettings::m_spawnPos = ImVec2(200.0f, 420.0f);
@@ -54,26 +54,26 @@ ImVec2 UISettings::m_dialogMaxSize = ImVec2(620.0f, 400.0f);
 float UISettings::m_dialogTitleHeight = 20.0f;
 float UISettings::m_dialogListItemHeight = 30.0f;
 
-/* buttonpanel */
-ImVec2 UISettings::m_buttonPanelPos = ImVec2(5.0f, 140.0f/*150.0f*/);
-ImVec2 UISettings::m_buttonPanelSize = ImVec2(380.0f/*250.0f*//*180.0f*//*250.0f*/, 50.0f); //ImVec2(120.0f, 45.0f);
+/* buttonpanel: nằm vị trí thứ 3 trên hàng trên trái [Chat] [Mic] [>>] */
+ImVec2 UISettings::m_buttonPanelPos = ImVec2(74.0f, 8.0f);
+ImVec2 UISettings::m_buttonPanelSize = ImVec2(380.0f, 28.0f);
 
-/* voice button */
-ImVec2 UISettings::m_buttonVoicePos = ImVec2(500.0f, 180.0f/*170.0f*/);
-ImVec2 UISettings::m_buttonVoiceSize = ImVec2(55.0f, 80.0f);
+/* voice button: nằm vị trí thứ 2 trên hàng trên trái [Chat] [Mic] [>>] */
+ImVec2 UISettings::m_buttonVoicePos = ImVec2(40.0f, 8.0f);
+ImVec2 UISettings::m_buttonVoiceSize = ImVec2(30.0f, 28.0f);
 
 /* ////////////////// colors ////////////////// */
 
 /* button */
 ImColor UISettings::m_buttonColor = ImColor(0.11f, 0.11f, 0.11f, 0.80f);
-ImColor UISettings::m_buttonFocusedColor = ImColor(0x64, 0x95, 0xED);/*ImColor(119, 4, 4, 255);*/ //ImColor(80, 80, 80);
+ImColor UISettings::m_buttonFocusedColor = ImColor(230, 30, 77, 255);
 
 /* keyboard */
 ImColor UISettings::m_keyboardBackgroundColor = ImColor(0, 0, 0, 150);
 
 /* dialog */
 ImColor UISettings::m_dialogBackgroundColor = ImColor(0, 0, 0, 200);
-ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(0, 0, 0, 200);/*ImColor(0xF5, 0x91, 0x32);*/// ImColor(50, 50, 50, 255);
+ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(0, 0, 0, 200);
 
 void UISettings::Initialize(const ImVec2& display_size)
 {

@@ -50,11 +50,20 @@ bool UI::initialize()
 	m_buttonPanel->setPosition(UISettings::buttonPanelPos());
 	m_buttonPanel->setVisible(false);
 
+	m_hud = new CustomHUD();
+	this->addChild(m_hud);
+
 	m_voiceButton = new VoiceButton();
 	this->addChild(m_voiceButton);
 	m_voiceButton->setFixedSize(UISettings::buttonVoiceSize());
 	m_voiceButton->setPosition(UISettings::buttonVoicePos());
 	m_voiceButton->setVisible(false);
+
+	m_chatToggle = new ChatToggleButton();
+	this->addChild(m_chatToggle);
+	m_chatToggle->setFixedSize(UISettings::buttonVoiceSize());
+	m_chatToggle->setPosition(ImVec2(displaySize().x * (6.0f / 640.0f), displaySize().y * (8.0f / 480.0f)));
+	m_chatToggle->setVisible(true);
 
 	m_spawn = new Spawn();
 	this->addChild(m_spawn);

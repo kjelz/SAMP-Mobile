@@ -143,6 +143,71 @@ void Render2dStuff_hook()
     if (pUI) pUI->render();
     return;
 }*/
+static bool g_bDrawingMiniRadar = false;
+
+static void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
+{
+    ImVec2 ds = pUI ? pUI->displaySize() : ImVec2(1920.0f, 1080.0f);
+    rx = ds.x * 0.020f;   // cách mép trái 2%
+    ry = ds.y * 0.720f;   // nằm góc dưới trái
+    rw = ds.x * 0.165f;   // rộng chữ nhật kiểu GTA 5
+    rh = ds.y * 0.235f;   // cao chữ nhật kiểu GTA 5
+}
+
+void (*CRadar__TransformRadarPointToScreenSpace)(CVector2D& out, const CVector2D& in);
+void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector2D& in)
+{
+    if (g_bDrawingMiniRadar)
+    {
+        float rx, ry, rw, rh;
+        GetMiniRadarRect(rx, ry, rw, rh);
+        out.x = (rx + rw * 0.5f) + in.x * (rw * 0.5f);
+        out.y = (ry + rh * 0.5f) - in.y * (rh * 0.5f);
+        return;
+    }
+    CRadar__TransformRadarPointToScreenSpace(out, in);
+}
+
+float (*CRadar__LimitRadarPoint)(CVector2D& point);
+float CRadar__LimitRadarPoint_hook(CVector2D& point)
+{
+    if (g_bDrawingMiniRadar)
+    {
+        // Giữ blip bám theo mép hình chữ nhật thay vì hình tròn
+        float ax = fabsf(point.x);
+        float ay = fabsf(point.y);
+        float m = (ax > ay) ? ax : ay;
+        if (m > 1.0f)
+        {
+            point.x /= m;
+            point.y /= m;
+        }
+        return m;
+    }
+    return CRadar__LimitRadarPoint(point);
+}
+
+void DrawMiniRadarGTA5()
+{
+    if (!pUI) return;
+    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
+        return;
+
+    float rx, ry, rw, rh;
+    GetMiniRadarRect(rx, ry, rw, rh);
+    float sh = pUI->displaySize().y;
+
+    g_bDrawingMiniRadar = true;
+    glEnable(GL_SCISSOR_TEST);
+    glScissor((GLint)rx, (GLint)(sh - (ry + rh)), (GLsizei)rw, (GLsizei)rh);
+
+    // Gọi hàm vẽ Radar gốc (giữ nguyên icon/blip và mũi tên nhân vật)
+    CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv");
+
+    glDisable(GL_SCISSOR_TEST);
+    g_bDrawingMiniRadar = false;
+}
+
 void Render2dStuff()
 {
     if( CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x001BB7F4 + 1 : 0x24EA90)) ) // emu_IsAltRenderTarget()
@@ -158,7 +223,9 @@ void Render2dStuff()
 
     //((void (*)()) (g_libGTASA + (VER_x32 ? 0x00437B0C + 1 : 0x51CFF0)))(); // CHud::DrawRadar
     //CHook::CallFunction<void>("_ZN4CHud14DrawScriptTextEh", true);
-    CHook::CallFunction<void>("_ZN4CHud4DrawEv");
+    // Ẩn HUD gốc, chỉ vẽ minimap chữ nhật và tâm ngắm
+    DrawMiniRadarGTA5();
+    CHook::CallFunction<void>("_ZN4CHud14DrawCrossHairsEv");
     //	GPS::Draw();
     //
     ((void(*)(bool) )(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)) )(false); // CTouchInterface::DrawAll
@@ -482,6 +549,18 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 			AND_TouchEvent(1, 2, 0, 0);
 			return;
 		}
+
+		// Chặn chạm xuyên xuống radar/game khi bấm vào cụm [Chat] [Mic] [>>] hoặc khung Chat đang mở
+		ImVec2 touchPos((float)posX, (float)posY);
+		bool hitTopLeftUI =
+			(pUI->chattoggle() && pUI->chattoggle()->visible() && pUI->chattoggle()->contains(touchPos)) ||
+			(pUI->voicebutton() && pUI->voicebutton()->visible() && pUI->voicebutton()->contains(touchPos)) ||
+			(pUI->buttonpanel() && pUI->buttonpanel()->visible() && pUI->buttonpanel()->contains(touchPos)) ||
+			(pUI->chat() && pUI->chat()->visible() && pUI->chat()->contains(touchPos));
+
+		if (hitTopLeftUI) {
+			return;
+		}
 		else
 		{
 			if (pNetGame && pNetGame->GetTextDrawPool())
@@ -498,7 +577,6 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 
 	if (pGame->IsGameInputEnabled())
 	{
-		FLog("TOUCH: type=%d num=%d x=%d y=%d", type, num, posX, posY);
 		AND_TouchEvent(type, num, posX, posY);
 	}
 	else
@@ -968,6 +1046,11 @@ int (*CTextureDatabaseRuntime__GetEntry)(uintptr_t thiz, const char* a2, bool* a
 int CTextureDatabaseRuntime__GetEntry_hook(uintptr_t thiz, const char* a2, bool* a3)
 {
 	if (!thiz)
+	{
+		return -1;
+	}
+	// Ẩn chữ N và vòng tròn đen của radar gốc
+	if (a2 && (!strcmp(a2, "radar_north") || !strcmp(a2, "radardisc")))
 	{
 		return -1;
 	}
@@ -1899,6 +1982,11 @@ void CPhysical__RemoveAndAdd_hook(CPhysical* thiz)
 
 void InstallHooks()
 {
+    // Minimap chữ nhật
+    CHook::InlineHook("_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_", &CRadar__TransformRadarPointToScreenSpace_hook, &CRadar__TransformRadarPointToScreenSpace);
+    CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
+    CHook::RET("_ZN6CRadar13DrawRadarMaskEv");
+
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
     CHook::Redirect("_Z13RenderEffectsv", &RenderEffects);
     CHook::InlineHook("_Z14AND_TouchEventiiii", &AND_TouchEvent_hook, &AND_TouchEvent);
