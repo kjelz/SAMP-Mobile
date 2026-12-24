@@ -6,7 +6,7 @@
 #include <string>
 
 /*
-	Обертка над ImGui
+	  ImGui
 */
 
 class ImGuiRenderer
@@ -33,6 +33,8 @@ public:
 	ImColor RenderTextAndGetLastColor(const float font_size, uint8_t outline, ImVec2 pos, ImColor col, const char *szStr);
 	ImVec2 CalcTextSizeWithoutTags(const float font_size, const char* szStr);
 
+	ImDrawList* m_drawList;
+
 private:
 	// low-level
 	ImVec2 calculateTextSize(const char* begin, const char* end, float font_size = 0.0f);
@@ -40,6 +42,5 @@ private:
 	bool processInlineHexColor(const char* start, const char* end, ImVec4& color);
 
 private:
-	ImDrawList* m_drawList;
 	ImFont* m_font;
 };
