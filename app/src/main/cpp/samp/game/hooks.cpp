@@ -1,5 +1,6 @@
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
+#include <cmath>
 #include "../main.h"
 #include "../vendor/armhook/patch.h"
 #include "game.h"
@@ -171,18 +172,10 @@ void Render2dStuff()
     if(pNetGame)
     {
         CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
-        if(pTextDrawPool) {
-            FLog("R2D: TextDraw begin");
-            pTextDrawPool->Draw();
-            FLog("R2D: TextDraw end");
-        }
+        if(pTextDrawPool) pTextDrawPool->Draw();
     }
 
-    if (pUI) {
-        FLog("R2D: UI render begin");
-        pUI->render();
-        FLog("R2D: UI render end");
-    }
+    if (pUI) pUI->render();
 }
 
 /* =============================================================================== */
@@ -1886,6 +1879,12 @@ void (*CPhysical__RemoveAndAdd)(CPhysical* thiz);
 void CPhysical__RemoveAndAdd_hook(CPhysical* thiz)
 {
     if (!thiz || !thiz->m_matrix) return;
+
+    // Bỏ qua thực thể có tọa độ NaN / inf hoặc nằm quá xa bản đồ
+    const CVector& pos = thiz->m_matrix->m_pos;
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) return;
+    if (pos.x < -4000.0f || pos.x > 4000.0f || pos.y < -4000.0f || pos.y > 4000.0f) return;
+
     CPhysical__RemoveAndAdd(thiz);
 }
 
