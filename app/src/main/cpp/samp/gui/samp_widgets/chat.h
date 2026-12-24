@@ -2,6 +2,7 @@
 
 #include <list>
 #include <string>
+#include <vector>
 
 class Chat : public ListBox
 {
@@ -46,6 +47,10 @@ private:
 	void addMessage(const std::string& message, const ImColor& color = ImColor(1.0f, 1.0f, 1.0f));
 	void addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color);
 
+	float chatFontSize() const;
+	float chatTextPadX() const;
+	std::vector<std::string> wrapTextByWidth(const std::string& text, float fontSize, float maxWidth) const;
+
 	void updateAnimation(float dt);
 	void syncExtraHudButtons(bool hide);
 	void submitMessage(const std::string& text);
@@ -70,45 +75,22 @@ private:
 	class MessageItem : public ListBoxItem
 	{
 	public:
-		MessageItem(const std::string& message, const ImColor& color)
+		MessageItem(const std::string& message, const ImColor& color, float fontSize, float padLeft)
+			: m_padLeft(padLeft)
 		{
-			m_text = new Label(message, color, true, UISettings::fontSize() / 2);
+			m_text = new Label(message, color, true, fontSize);
 			this->addChild(m_text);
 		}
 
 		void performLayout() override
 		{
 			m_text->performLayout();
-			m_text->setPosition(ImVec2(0.0f, (height() - m_text->height()) / 2));
+			m_text->setPosition(ImVec2(m_padLeft, (height() - m_text->height()) * 0.5f));
 		}
 
 	private:
 		Label* m_text;
-	};
-
-	class PlayerMessageItem : public ListBoxItem
-	{
-	public:
-		PlayerMessageItem(const std::string& message, const std::string& nick, const ImColor& nick_color)
-		{
-			m_nick = new Label(nick, nick_color, true, UISettings::fontSize() / 2);
-			m_text = new Label(": " + message, ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
-			this->addChild(m_nick);
-			this->addChild(m_text);
-		}
-
-		void performLayout() override
-		{
-			m_nick->performLayout();
-			m_nick->setPosition(ImVec2(0.0f, (height() - m_nick->height()) / 2));
-
-			m_text->performLayout();
-			m_text->setPosition(ImVec2(m_nick->position().x + m_nick->width(), (height() - m_text->height()) / 2));
-		}
-
-	private:
-		Label* m_nick;
-		Label* m_text;
+		float m_padLeft;
 	};
 
 	DisplayState m_displayState;

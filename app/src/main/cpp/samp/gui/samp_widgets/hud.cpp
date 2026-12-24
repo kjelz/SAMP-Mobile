@@ -497,25 +497,6 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     {
         ImVec2 ds = pUI->displaySize();
 
-        // Khung viền minimap chữ nhật GTA 5 góc dưới-trái
-        float rx = ds.x * 0.020f;
-        float rw = ds.x * 0.165f;
-        float rh = rw / 1.55f;
-        float ry = ds.y - rh - ds.y * 0.045f;
-
-        ImVec2 pMin(rx, ry);
-        ImVec2 pMax(rx + rw, ry + rh);
-        float rounding = 4.0f * sc;
-
-        renderer->m_drawList->AddRect(
-            ImVec2(pMin.x - 1.5f * sc, pMin.y - 1.5f * sc),
-            ImVec2(pMax.x + 1.5f * sc, pMax.y + 1.5f * sc),
-            ImColor(0, 0, 0, 175), rounding, 0, 3.0f * sc);
-
-        renderer->m_drawList->AddRect(
-            pMin, pMax,
-            ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);
-
         // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>] (tự ẩn khi mở chat)
         if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
         {

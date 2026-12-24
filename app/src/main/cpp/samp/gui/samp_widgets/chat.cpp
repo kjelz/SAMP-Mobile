@@ -3,6 +3,8 @@
 #include "../../game/game.h"
 #include "../../net/netgame.h"
 #include <algorithm>
+#include <cctype>
+#include <cfloat>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -33,6 +35,27 @@ namespace
 		return (col & ~(static_cast<ImU32>(0xFF) << IM_COL32_A_SHIFT)) |
 			(static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
 	}
+
+	bool isHexColorTagAt(const std::string& s, size_t pos)
+	{
+		if (pos + 7 >= s.size() || s[pos] != '{' || s[pos + 7] != '}')
+			return false;
+		for (size_t k = 1; k <= 6; ++k)
+		{
+			if (!std::isxdigit(static_cast<unsigned char>(s[pos + k])))
+				return false;
+		}
+		return true;
+	}
+
+	size_t utf8CharLen(unsigned char c)
+	{
+		if ((c & 0x80) == 0) return 1;
+		if ((c & 0xE0) == 0xC0) return 2;
+		if ((c & 0xF0) == 0xE0) return 3;
+		if ((c & 0xF8) == 0xF0) return 4;
+		return 1;
+	}
 }
 
 Chat::Chat()
@@ -52,6 +75,156 @@ Chat::Chat()
 	, m_draftText()
 {
 	this->setScrollable(false);
+}
+
+float Chat::chatFontSize() const
+{
+	// Thu gọn cỡ chữ để vừa mắt, không bị to quá khổ so với khung chat
+	return UISettings::fontSize() * 0.36f;
+}
+
+float Chat::chatTextPadX() const
+{
+	float sc = 1.0f;
+	if (pUI)
+	{
+		sc = std::min(pUI->ScaleX(1.0f), pUI->ScaleY(1.0f));
+		if (sc <= 0.0f) sc = 1.0f;
+	}
+	return 10.0f * sc;
+}
+
+std::vector<std::string> Chat::wrapTextByWidth(const std::string& text, float fontSize, float maxWidth) const
+{
+	std::vector<std::string> lines;
+	if (text.empty())
+	{
+		lines.push_back("");
+		return lines;
+	}
+
+	ImFont* font = (ImGui::GetCurrentContext() && ImGui::GetIO().Fonts && !ImGui::GetIO().Fonts->Fonts.empty())
+		? ImGui::GetIO().Fonts->Fonts[0]
+		: nullptr;
+
+	if (!font || maxWidth <= 20.0f)
+	{
+		lines.push_back(text);
+		return lines;
+	}
+
+	auto measureRaw = [&](const char* begin, const char* end) -> float {
+		if (begin >= end) return 0.0f;
+		return font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, begin, end).x;
+	};
+
+	std::string curLine;
+	std::string activeColor;
+	float curWidth = 0.0f;
+	bool curHasText = false;
+
+	auto flushLine = [&]() {
+		lines.push_back(curLine);
+		curLine = activeColor;
+		curWidth = 0.0f;
+		curHasText = false;
+	};
+
+	const size_t n = text.size();
+	size_t i = 0;
+
+	while (i < n)
+	{
+		// Giữ mã màu {RRGGBB} và tự nối tiếp sang dòng sau nếu bị ngắt dòng
+		if (isHexColorTagAt(text, i))
+		{
+			activeColor = text.substr(i, 8);
+			curLine += activeColor;
+			i += 8;
+			continue;
+		}
+
+		// Xuống dòng tường minh
+		if (text[i] == '\n')
+		{
+			flushLine();
+			++i;
+			continue;
+		}
+
+		// Khoảng trắng
+		if (text[i] == ' ' || text[i] == '\t')
+		{
+			char ch = (text[i] == '\t') ? ' ' : text[i];
+			++i;
+			if (!curHasText)
+				continue;
+
+			float spW = measureRaw(&ch, &ch + 1);
+			if (curWidth + spW <= maxWidth)
+			{
+				curLine.push_back(ch);
+				curWidth += spW;
+			}
+			else
+			{
+				flushLine();
+			}
+			continue;
+		}
+
+		// Lấy nguyên 1 từ (dừng ở space, \n, hoặc mã màu {RRGGBB})
+		size_t wordStart = i;
+		while (i < n && text[i] != ' ' && text[i] != '\t' && text[i] != '\n' && !isHexColorTagAt(text, i))
+		{
+			size_t clen = utf8CharLen(static_cast<unsigned char>(text[i]));
+			if (i + clen > n) clen = n - i;
+			i += clen;
+		}
+
+		const char* wBegin = text.c_str() + wordStart;
+		const char* wEnd = text.c_str() + i;
+		float wordW = measureRaw(wBegin, wEnd);
+
+		if (curWidth + wordW <= maxWidth)
+		{
+			curLine.append(wBegin, wEnd);
+			curWidth += wordW;
+			curHasText = true;
+		}
+		else if (wordW <= maxWidth)
+		{
+			if (curHasText)
+				flushLine();
+			curLine.append(wBegin, wEnd);
+			curWidth += wordW;
+			curHasText = true;
+		}
+		else
+		{
+			// Từ quá dài hơn cả khung -> ngắt theo từng ký tự UTF-8
+			size_t p = wordStart;
+			while (p < i)
+			{
+				size_t clen = utf8CharLen(static_cast<unsigned char>(text[p]));
+				if (p + clen > i) clen = i - p;
+				float cw = measureRaw(text.c_str() + p, text.c_str() + p + clen);
+				if (curHasText && curWidth + cw > maxWidth)
+					flushLine();
+				curLine.append(text.c_str() + p, clen);
+				curWidth += cw;
+				curHasText = true;
+				p += clen;
+			}
+		}
+	}
+
+	if (curHasText || lines.empty())
+	{
+		lines.push_back(curLine);
+	}
+
+	return lines;
 }
 
 void Chat::addChatMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
@@ -90,26 +263,41 @@ void Chat::addClientMessage(const std::string& message, const ImColor& color)
 
 void Chat::addMessage(const std::string& message, const ImColor& color)
 {
-	if (this->itemsCount() > UISettings::chatMaxMessages())
+	const float fontSize = chatFontSize();
+	const float padX = chatTextPadX();
+	float listW = this->width();
+	if (listW <= 1.0f && pUI)
 	{
-		this->removeItem(0);
+		listW = pUI->ScaleX(UISettings::chatSize().x);
+	}
+	const float maxTextW = std::max(60.0f, listW - padX * 2.0f);
+
+	std::vector<std::string> wrapped = wrapTextByWidth(message, fontSize, maxTextW);
+	const int maxLines = std::max(UISettings::chatMaxMessages() * 2, 40);
+
+	for (const auto& line : wrapped)
+	{
+		while (this->itemsCount() >= maxLines)
+		{
+			this->removeItem(0);
+		}
+		MessageItem* item = new MessageItem(line, color, fontSize, padX);
+		this->addItem(item);
 	}
 
-	MessageItem* item = new MessageItem(message, color);
-	this->addItem(item);
-	/*if(!active())*/ this->setScrollY(1.0f);
+	this->setScrollY(1.0f);
 }
 
 void Chat::addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
 {
-	if (this->itemsCount() > UISettings::chatMaxMessages())
-	{
-		this->removeItem(0);
-	}
+	char hexTag[12];
+	int r = static_cast<int>(clamp01(nick_color.Value.x) * 255.0f + 0.5f);
+	int g = static_cast<int>(clamp01(nick_color.Value.y) * 255.0f + 0.5f);
+	int b = static_cast<int>(clamp01(nick_color.Value.z) * 255.0f + 0.5f);
+	snprintf(hexTag, sizeof(hexTag), "{%02X%02X%02X}", r, g, b);
 
-	PlayerMessageItem* item = new PlayerMessageItem(message, nick, nick_color);
-	this->addItem(item);
-	/*if(!active())*/ this->setScrollY(1.0f);
+	std::string combined = std::string(hexTag) + nick + "{FFFFFF}: " + message;
+	addMessage(combined, ImColor(1.0f, 1.0f, 1.0f));
 }
 
 void Chat::openChat()
@@ -182,7 +370,6 @@ void Chat::syncExtraHudButtons(bool hide)
 		}
 		else
 		{
-			// Nếu hệ thống game bật lại [Mic]/[>>] lúc chat đang mở thì ghi nhận để khôi phục sau
 			if (pUI->voicebutton() && pUI->voicebutton()->visible()) m_savedVoiceVisible = true;
 			if (pUI->buttonpanel() && pUI->buttonpanel()->visible()) m_savedPanelVisible = true;
 		}
@@ -219,7 +406,6 @@ void Chat::updateAnimation(float dt)
 	{
 		case DisplayState::Closed:
 		{
-			// Nếu nơi khác gọi setVisible(true) trực tiếp -> tự kích hoạt lazy-loading
 			if (this->visible())
 			{
 				openChat();
@@ -298,14 +484,13 @@ void Chat::computeLayout(
 	const float padTop = 8.0f * sc;
 	const float padBot = 10.0f * sc;
 	const float dividerGap = 12.0f * sc;
-	const float inputHeight = std::max(34.0f * sc, UISettings::fontSize() * 1.15f);
+	const float inputHeight = std::max(32.0f * sc, UISettings::fontSize() * 1.05f);
 
-	// ListBox giữ nguyên vùng tin nhắn để setScrollY(1.0f) không bị che dưới thanh nhập
 	listMin = absolutePosition();
 	listMax = ImVec2(listMin.x + width(), listMin.y + height());
 
-	panelMin = ImVec2(std::max(4.0f, listMin.x - padX * 0.45f), listMin.y - padTop * 0.5f);
-	panelMax = ImVec2(listMax.x + padX, listMax.y + dividerGap + inputHeight + padBot);
+	panelMin = ImVec2(std::max(4.0f, listMin.x - padX * 0.35f), listMin.y - padTop * 0.5f);
+	panelMax = ImVec2(listMax.x + padX * 0.55f, listMax.y + dividerGap + inputHeight + padBot);
 
 	inputMin = ImVec2(panelMin.x + padX, listMax.y + dividerGap);
 	inputMax = ImVec2(panelMax.x - padX, inputMin.y + inputHeight);
@@ -374,7 +559,7 @@ void Chat::drawLoadingSkeleton(ImDrawList* dl, const ImVec2& listMin, const ImVe
 	{
 		if (y + barH > listMax.y) break;
 		dl->AddRectFilled(
-			ImVec2(listMin.x + 4.0f * sc, y),
+			ImVec2(listMin.x + 10.0f * sc, y),
 			ImVec2(listMin.x + fullW * widths[i], y + barH),
 			col,
 			barH * 0.5f,
@@ -432,8 +617,8 @@ void Chat::drawInputBar(
 		kRoundAll,
 		std::max(1.0f, 1.0f * sc));
 
-	// Chữ placeholder / nội dung soạn (vẽ qua ImGuiRenderer để dùng đúng font client)
-	float fontSz = UISettings::fontSize() * 0.46f;
+	// Chữ placeholder / nội dung soạn
+	float fontSz = chatFontSize();
 	std::string displayStr = m_draftText.empty() ? std::string(kInputPlaceholder) : m_draftText;
 	ImColor textCol = m_draftText.empty()
 		? ImColor(215, 220, 228, static_cast<int>(180.0f * alpha))
@@ -577,14 +762,11 @@ void Chat::touchEvent(const ImVec2& pos, TouchType type)
 
 void Chat::activateEvent(bool active)
 {
-	// Luôn cho phép cuộn xem tin cũ miễn là khung chat đang mở
 	this->setScrollable(m_displayState == DisplayState::Open);
 }
 
 void Chat::touchPopEvent()
 {
-	// Không tự bật bàn phím khi thả tay sau lúc vuốt cuộn tin nhắn;
-	// mở bàn phím đã xử lý riêng khi chạm vào thanh nhập "Nhập tin nhắn hoặc lệnh (/...)"
 }
 
 void Chat::keyboardEvent(const std::string& input)
