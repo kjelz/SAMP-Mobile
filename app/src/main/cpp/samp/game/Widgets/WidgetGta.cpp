@@ -42,6 +42,8 @@ void SetWidgetFromId(int idWidget, CWidgetGta* pWidget)
 
 void SetWidgetFromName(const char* name, CWidgetGta* pWidget)
 {
+    if(!name) return;
+
     if(!strcmp("accelerate", name)) SetWidgetFromId(WidgetIDs::WIDGET_ACCELERATE, pWidget);
     if(!strcmp("hud_car", name)) SetWidgetFromId(WidgetIDs::WIDGET_ENTER_CAR, pWidget);
     if(!strcmp("brake", name)) SetWidgetFromId(WidgetIDs::WIDGET_BRAKE, pWidget);
@@ -52,6 +54,8 @@ eWidgetState ProcessFixedWidget(CWidgetGta* pWidget)
     WidgetIDs widgetType = GetWidgetTypeFromWidget(pWidget);
 
     CPlayerPed *pPlayerPed = pGame->FindPlayerPed();
+    if(!pPlayerPed) return STATE_NONE;
+
     switch(widgetType)
     {
         case -1:
@@ -83,16 +87,13 @@ eWidgetState ProcessFixedWidget(CWidgetGta* pWidget)
                     VEHICLEID vehicleId = pVehiclePool->FindNearestToLocalPlayerPed();
                     if(vehicleId == INVALID_VEHICLE_ID) return STATE_FIXED;
 
-                    if(vehicleId != INVALID_VEHICLE_ID)
+                    CVehicle *pVehicle = pVehiclePool->GetAt(vehicleId);
+                    if(pVehicle && pVehicle->m_pVehicle)
                     {
-                        CVehicle *pVehicle = pVehiclePool->GetAt(vehicleId);
-                        if(pVehicle)
+                        if(!pPlayerPed->IsInVehicle() &&
+                           pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() > 10.0f)
                         {
-                            if(!pPlayerPed->IsInVehicle() &&
-                               pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() > 10.0f)
-                            {
-                                return STATE_FIXED;
-                            }
+                            return STATE_FIXED;
                         }
                     }
                 }
@@ -119,13 +120,14 @@ bool CWidget__IsTouched_hook(uintptr_t *thiz, CVector2D *pVecOut) {
     return CWidget__IsTouched(thiz, pVecOut);
 }
 
-uintptr_t (*CWidget)(CWidgetButton* thiz, const char* name, uintptr_t* a3, int a4, uintptr_t* a5);
-uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, uintptr_t*  a3, int a4, uintptr_t* a5)
+// CWidgetButton::CWidgetButton(char const*, WidgetPosition const&, uint, uint, HIDMapping)
+uintptr_t (*CWidget)(CWidgetButton* thiz, const char* name, const void* pos, uint32_t a4, uint32_t a5, int hidMapping);
+uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, const void* pos, uint32_t a4, uint32_t a5, int hidMapping)
 {
-    FLog("New Widget: \"%s\" 0x%X", name, thiz-g_libGTASA);
+    FLog("New Widget: \"%s\" hid=%d", name ? name : "null", hidMapping);
 
     SetWidgetFromName(name, thiz);
-    return CWidget(thiz, name, a3, a4, a5);
+    return CWidget(thiz, name, pos, a4, a5, hidMapping);
 }
 
 void (*CWidget__SetEnabled)(CWidgetGta* pWidget, bool bEnabled);
@@ -176,5 +178,3 @@ bool CWidgetGta::IsReleased(CVector2D *pVecOut) {
 bool CWidgetGta::IsTouched(CVector2D *pVecOut) {
     return CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x002B3324 + 1 : 0x3725D0), this, pVecOut);
 }
-
-
