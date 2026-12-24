@@ -624,21 +624,16 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event)
     {
-        boolean ret = false;
-
-        if (keyCode == 24 || keyCode == 25) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.onKeyDown(keyCode, event);
         }
         if (keyCode == 89 || keyCode == 85 || keyCode == 90) {
             return false;
         }
-        if (!(keyCode == 82 || keyCode == 4)) {
-            ret = super.onKeyDown(keyCode, event);
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU) {
+            return keyEvent(event.getAction(), keyCode, event.getUnicodeChar(), event.getMetaState(), event);
         }
-        if (!ret) {
-            ret = keyEvent(event.getAction(), keyCode, event.getUnicodeChar(), event.getMetaState(), event);
-        }
-        return ret;
+        return super.onKeyDown(keyCode, event);
     }
 
     /**
@@ -649,21 +644,16 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event)
     {
-        if (keyCode == 115 && Build.VERSION.SDK_INT >= 11)
-        {
-            boolean capsLockOn = event.isCapsLockOn();
-            keyEvent(capsLockOn ? 3 : 4, 115, 0, 0, event);
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return super.onKeyUp(keyCode, event);
         }
-        if (keyCode == 89 || keyCode == 85 || keyCode == 90)
-        {
+        if (keyCode == 89 || keyCode == 85 || keyCode == 90) {
             return false;
         }
-        boolean onKeyUp = super.onKeyUp(keyCode, event);
-        if (onKeyUp)
-        {
-            return onKeyUp;
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_MENU) {
+            return keyEvent(event.getAction(), keyCode, event.getUnicodeChar(), event.getMetaState(), event);
         }
-        return keyEvent(event.getAction(), keyCode, event.getUnicodeChar(), event.getMetaState(), event);
+        return super.onKeyUp(keyCode, event);
     }
 
     public boolean InitEGLAndGLES2(int EGLVersion) {
