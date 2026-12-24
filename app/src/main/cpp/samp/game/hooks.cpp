@@ -173,14 +173,14 @@ float CRadar__LimitRadarPoint_hook(CVector2D& point)
 {
     if (g_bDrawingMiniRadar)
     {
-        // Giữ blip bám theo mép hình chữ nhật thay vì hình tròn
+        // Giữ blip nằm gọn bên trong viền hình chữ nhật
         float ax = fabsf(point.x);
         float ay = fabsf(point.y);
         float m = (ax > ay) ? ax : ay;
-        if (m > 1.0f)
+        if (m > 0.86f)
         {
-            point.x /= m;
-            point.y /= m;
+            point.x = (point.x / m) * 0.86f;
+            point.y = (point.y / m) * 0.86f;
         }
         return m;
     }
@@ -193,30 +193,26 @@ void DrawMiniRadarGTA5()
     if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
         return;
 
+    ImVec2 ds = pUI->displaySize();
     float rx, ry, rw, rh;
     GetMiniRadarRect(rx, ry, rw, rh);
 
-    // Khớp đúng vị trí nút tròn nhỏ góc dưới-trái bên trong khung minimap
-    float br = rh * 0.17f;
-    float bx = rx + br + rw * 0.045f;
-    float by = ry + rh - br - rh * 0.075f;
+    // Khớp đúng nút tròn [Map] ở hàng trên-trái cạnh [Chat] [Mic] [>>]
+    float br = ds.y * 0.030f;
+    float bx = ds.x * 0.185f;
+    float by = ds.y * 0.052f;
 
     if (CTouchInterface::m_pWidgets)
     {
         CWidgetGta* wRadar = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
         if (wRadar)
         {
-            wRadar->m_fOriginX = rx + rw * 0.5f;
-            wRadar->m_fOriginY = ry + rh * 0.5f;
-            wRadar->m_fScaleX  = rw * 0.5f;
-            wRadar->m_fScaleY  = rh * 0.5f;
-
             wRadar->m_RectScreen.left   = rx;
             wRadar->m_RectScreen.top    = ry;
             wRadar->m_RectScreen.right  = rx + rw;
             wRadar->m_RectScreen.bottom = ry + rh;
 
-            // Chỉ giữ vùng chạm tại đúng nút tròn nhỏ mở map
+            // Chỉ giữ vùng chạm mở map lớn tại đúng nút tròn [Map] trên-trái
             wRadar->m_RectPaddedScreen.left   = bx - br;
             wRadar->m_RectPaddedScreen.top    = by - br;
             wRadar->m_RectPaddedScreen.right  = bx + br;
