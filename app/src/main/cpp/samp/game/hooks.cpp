@@ -2021,7 +2021,7 @@ void InstallHooks()
     // Minimap chữ nhật
     CHook::InlineHook("_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_", &CRadar__TransformRadarPointToScreenSpace_hook, &CRadar__TransformRadarPointToScreenSpace);
     CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
-    CHook::RET("_ZN6CRadar13DrawRadarMaskEv");
+    // CHook::RET("_ZN6CRadar13DrawRadarMaskEv");
 
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
     CHook::Redirect("_Z13RenderEffectsv", &RenderEffects);

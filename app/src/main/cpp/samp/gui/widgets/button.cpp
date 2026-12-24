@@ -4,6 +4,7 @@
 #include <algorithm>
 
 extern bool OpenButton;
+extern UI* pUI;
 
 Button::Button(const std::string& caption, float font_size)
 {
@@ -105,7 +106,7 @@ void OButton::performLayout()
         float padding = UISettings::padding();
 
         m_label->performLayout();
-        float d = std::max(m_label->size().y + padding * 1.4f, m_label->size().x + padding * 0.8f);
+        float d = pUI ? (pUI->displaySize().y * 0.060f) : (padding * 3.8f);
         this->setSize(ImVec2(d, d));
 
         m_label->setPosition((size() - m_label->size()) / 2);

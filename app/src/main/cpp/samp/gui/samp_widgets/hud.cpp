@@ -40,7 +40,6 @@ namespace
             if (!on && !showGhost) return;
             if (on)
             {
-                // Quầng sáng amber nhẹ dưới thanh LED đang sáng
                 ImColor glow(litCol.Value.x, litCol.Value.y, litCol.Value.z, 0.28f);
                 dl->AddLine(a, b, glow, thick * 2.2f);
                 dl->AddLine(a, b, litCol, thick);
@@ -98,20 +97,24 @@ namespace
         dl->AddLine(p0, p1, ImColor(255, 40, 20, 255), thick);
     }
 
-    void drawCenteredText(ImDrawList* dl, ImVec2 pos, const ImColor& col, const char* text, float glowAlpha = 0.0f)
+    void drawCenteredText(ImDrawList* dl, ImVec2 pos, const ImColor& col, const char* text, float fontSize, float glowAlpha = 0.0f)
     {
-        ImVec2 sz = ImGui::CalcTextSize(text);
+        ImFont* font = ImGui::GetFont();
+        if (!font) return;
+
+        ImVec2 sz = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
         ImVec2 p(pos.x - sz.x * 0.5f, pos.y - sz.y * 0.5f);
+
         if (glowAlpha > 0.0f)
         {
             ImColor glow(col.Value.x, col.Value.y, col.Value.z, glowAlpha);
-            dl->AddText(ImVec2(p.x - 1.0f, p.y), glow, text);
-            dl->AddText(ImVec2(p.x + 1.0f, p.y), glow, text);
-            dl->AddText(ImVec2(p.x, p.y - 1.0f), glow, text);
-            dl->AddText(ImVec2(p.x, p.y + 1.0f), glow, text);
+            dl->AddText(font, fontSize, ImVec2(p.x - 1.0f, p.y), glow, text);
+            dl->AddText(font, fontSize, ImVec2(p.x + 1.0f, p.y), glow, text);
+            dl->AddText(font, fontSize, ImVec2(p.x, p.y - 1.0f), glow, text);
+            dl->AddText(font, fontSize, ImVec2(p.x, p.y + 1.0f), glow, text);
         }
-        dl->AddText(ImVec2(p.x + 1.0f, p.y + 1.0f), ImColor(0, 0, 0, 185), text);
-        dl->AddText(p, col, text);
+        dl->AddText(font, fontSize, ImVec2(p.x + 1.0f, p.y + 1.0f), ImColor(0, 0, 0, 195), text);
+        dl->AddText(font, fontSize, p, col, text);
     }
 }
 
@@ -284,7 +287,6 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
         return;
     }
 
-    // Tính tốc độ (km/h), vòng tua RPM mô phỏng theo gear, boost & độ bền máy
     const CVector& vel = pGtaVeh->m_vecMoveSpeed;
     float speedKmh = sqrtf(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) * 180.0f;
     float gas = clampf(fabsf(pGtaVeh->m_fGasPedal), 0.0f, 1.0f);
@@ -314,15 +316,20 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
     ImDrawList* dl = renderer->m_drawList;
     ImVec2 ds = pUI->displaySize();
 
-    // Cụm đồng hồ gọn cho mobile ở giữa phía dưới màn hình
-    float R = 68.0f * sc;
+    // Tính R theo chiều cao màn hình -> luôn cân đối mọi máy/emulator
+    float R = ds.y * 0.118f;
     float k = R / 104.0f;
-    ImVec2 mainC(ds.x * 0.520f, ds.y - R * 1.18f - 14.0f * sc);
+    ImVec2 mainC(ds.x * 0.520f, ds.y - R * 1.16f - ds.y * 0.020f);
+
+    float numFontSz  = 16.5f * k;
+    float lblFontSz  = 9.5f * k;
+    float kmhFontSz  = 11.5f * k;
+    float miniFontSz = 8.8f * k;
 
     // Nền tròn tối mờ để đồng hồ amber nổi bật rõ trên nền đường sáng
-    dl->AddCircleFilled(mainC, R * 1.08f, ImColor(8, 10, 14, 150), 48);
-    dl->AddCircleFilled(mainC, R * 0.96f, ImColor(12, 14, 18, 165), 48);
-    dl->AddCircle(mainC, R * 1.08f, ImColor(255, 190, 95, 55), 48, std::max(1.0f, 1.2f * k));
+    dl->AddCircleFilled(mainC, R * 1.08f, ImColor(8, 10, 14, 165), 48);
+    dl->AddCircleFilled(mainC, R * 0.96f, ImColor(12, 14, 18, 180), 48);
+    dl->AddCircle(mainC, R * 1.08f, ImColor(255, 190, 95, 60), 48, std::max(1.0f, 1.2f * k));
 
     const float aStart = 2.3561945f; // 135 độ (0)
     const float aEnd   = 7.0685835f; // 405 độ (10)
@@ -356,18 +363,18 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
             snprintf(numBuf, sizeof(numBuf), "%d", i / 2);
             float rTxt = R * 0.65f;
             ImVec2 tp(mainC.x + cosf(a) * rTxt, mainC.y + sinf(a) * rTxt);
-            drawCenteredText(dl, tp, isRed ? ImColor(255, 120, 85, 255) : amber, numBuf, 0.25f);
+            drawCenteredText(dl, tp, isRed ? ImColor(255, 120, 85, 255) : amber, numBuf, numFontSz, 0.22f);
         }
     }
 
-    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.29f), ImColor(255, 205, 130, 210), "RPM", 0.15f);
-    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.17f), ImColor(255, 205, 130, 165), "X1000", 0.0f);
+    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.30f), ImColor(255, 205, 130, 220), "RPM", lblFontSz, 0.14f);
+    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.17f), ImColor(255, 205, 130, 175), "X1000", lblFontSz * 0.88f, 0.0f);
 
     // Chữ số LED 7 thanh: Gear (R / N / 1..6)
     char gearCh = 'N';
-    if (speedKmh < 1.5f)      gearCh = 'N';
-    else if (rawGear == 0)    gearCh = 'R';
-    else                      gearCh = (char)('0' + std::min((int)rawGear, 9));
+    if (speedKmh < 1.5f)   gearCh = 'N';
+    else if (rawGear == 0) gearCh = 'R';
+    else                   gearCh = (char)('0' + std::min((int)rawGear, 9));
 
     ImColor ledLit(255, 205, 105, 250);
     ImColor ledGhost(110, 68, 22, 30);
@@ -389,7 +396,7 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
     dl->AddRectFilled(
         ImVec2(sX - 6.0f * k, sY - 4.0f * k),
         ImVec2(sX + totalW + 6.0f * k, sY + dH + 4.0f * k),
-        ImColor(8, 10, 12, 210), 3.0f * k);
+        ImColor(8, 10, 12, 215), 3.0f * k);
 
     int hDigit = (dispSpeed / 100) % 10;
     int tDigit = (dispSpeed / 10) % 10;
@@ -402,7 +409,7 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
     drawSevenSegMask(dl, sX + (dW + dGap) * 2.0f, sY, dW, dH,
                      digitToMask(oDigit), ledLit, ledGhost, std::max(1.2f, 2.5f * k), true);
 
-    drawCenteredText(dl, ImVec2(mainC.x, sY + dH + 10.0f * k), ImColor(245, 245, 245, 235), "km/h", 0.0f);
+    drawCenteredText(dl, ImVec2(mainC.x, sY + dH + 10.0f * k), ImColor(245, 245, 245, 235), "km/h", kmhFontSz, 0.0f);
 
     // Quầng sáng đỏ & kim RPM ở tâm
     float needleAngle = aStart + clampf(m_smoothRpm, 0.0f, 1.0f) * aSweep;
@@ -419,7 +426,7 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
     float myBot = mainC.y + R * 0.74f;
 
     auto drawMiniDial = [&](ImVec2 c, float val, const ImColor& arcCol, const char* label, bool boostStyle) {
-        dl->AddCircleFilled(c, mr * 1.06f, ImColor(8, 10, 14, 145), 28);
+        dl->AddCircleFilled(c, mr * 1.06f, ImColor(8, 10, 14, 160), 28);
 
         if (boostStyle)
         {
@@ -450,16 +457,12 @@ void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
         dl->AddCircleFilled(c, mr * 0.09f, ImColor(12, 12, 16, 255), 14);
 
         if (label && label[0])
-            drawCenteredText(dl, ImVec2(c.x, c.y + mr * 0.78f), ImColor(245, 245, 245, 230), label, 0.0f);
+            drawCenteredText(dl, ImVec2(c.x, c.y + mr * 0.78f), ImColor(245, 245, 245, 230), label, miniFontSz, 0.0f);
     };
 
-    // 1. BOOST (theo chân ga + tốc độ)
     drawMiniDial(ImVec2(mx, myTop), m_smoothBoost, amber, "BOOST", true);
-
-    // 2. N2O (xanh lá — sẵn sàng nối nitro server)
     drawMiniDial(ImVec2(mx, myMid), 0.75f, ImColor(185, 230, 45, 240), "N2O", false);
 
-    // 3. Độ bền máy (cam -> đỏ khi hư hỏng nặng; sau có thể nối thêm xăng server)
     ImColor hpCol = (m_smoothHealth > 0.35f) ? ImColor(255, 165, 65, 245) : ImColor(255, 65, 40, 250);
     drawMiniDial(ImVec2(mx, myBot), m_smoothHealth, hpCol, "ENG", false);
 }
@@ -490,10 +493,11 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     else if (m_logoTex && m_logoTex->raster)
         renderer->drawImage(ImVec2(logoX, logoY), ImVec2(logoX + logoSz, logoY + logoSz), (ImTextureID)m_logoTex->raster);
 
-    // Khung viền minimap chữ nhật GTA 5 góc dưới-trái + nút tròn nhỏ mờ mở map
     if (renderer->m_drawList)
     {
         ImVec2 ds = pUI->displaySize();
+
+        // Khung viền minimap chữ nhật GTA 5 góc dưới-trái
         float rx = ds.x * 0.020f;
         float rw = ds.x * 0.165f;
         float rh = rw / 1.55f;
@@ -512,16 +516,16 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
             pMin, pMax,
             ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);
 
-        // Nút tròn nhỏ mờ (glassmorphic) góc dưới-trái bên trong khung minimap để mở map lớn
-        float br = rh * 0.17f;
-        float bx = rx + br + rw * 0.045f;
-        float by = ry + rh - br - rh * 0.075f;
+        // Nút tròn mở map đặt cùng hàng trên-trái cạnh [Chat] [Mic] [>>]
+        float br = ds.y * 0.030f;
+        float bx = ds.x * 0.185f;
+        float by = ds.y * 0.052f;
 
-        renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(12, 16, 24, 105), 28);
-        renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 130), 28, 1.2f * sc);
+        renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(15, 20, 30, 120), 28);
+        renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 165), 28, std::max(1.2f, 1.5f * sc));
 
-        float s = br * 0.42f;
-        ImColor icoCol(255, 255, 255, 185);
+        float s = br * 0.44f;
+        ImColor icoCol(255, 255, 255, 220);
         ImVec2 p0(bx - s,         by - s * 0.65f);
         ImVec2 p1(bx - s * 0.33f, by - s * 0.90f);
         ImVec2 p2(bx + s * 0.33f, by - s * 0.65f);
@@ -531,16 +535,17 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         ImVec2 p6(bx - s * 0.33f, by + s * 0.65f);
         ImVec2 p7(bx - s,         by + s * 0.90f);
 
-        renderer->m_drawList->AddLine(p0, p1, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p1, p2, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p2, p3, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p3, p4, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p4, p5, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p5, p6, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p6, p7, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p7, p0, icoCol, 1.15f * sc);
-        renderer->m_drawList->AddLine(p1, p6, icoCol, 1.0f * sc);
-        renderer->m_drawList->AddLine(p2, p5, icoCol, 1.0f * sc);
+        float lt = std::max(1.1f, 1.3f * sc);
+        renderer->m_drawList->AddLine(p0, p1, icoCol, lt);
+        renderer->m_drawList->AddLine(p1, p2, icoCol, lt);
+        renderer->m_drawList->AddLine(p2, p3, icoCol, lt);
+        renderer->m_drawList->AddLine(p3, p4, icoCol, lt);
+        renderer->m_drawList->AddLine(p4, p5, icoCol, lt);
+        renderer->m_drawList->AddLine(p5, p6, icoCol, lt);
+        renderer->m_drawList->AddLine(p6, p7, icoCol, lt);
+        renderer->m_drawList->AddLine(p7, p0, icoCol, lt);
+        renderer->m_drawList->AddLine(p1, p6, icoCol, lt * 0.85f);
+        renderer->m_drawList->AddLine(p2, p5, icoCol, lt * 0.85f);
     }
 
     // Đồng hồ tốc độ NFS (chỉ hiện khi động cơ xe đang nổ)
