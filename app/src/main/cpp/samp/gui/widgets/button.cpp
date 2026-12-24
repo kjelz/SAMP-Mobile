@@ -106,8 +106,8 @@ void OButton::performLayout()
         float padding = UISettings::padding();
 
         m_label->performLayout();
-        float d = pUI ? (pUI->displaySize().y * 0.060f) : (padding * 3.8f);
-        this->setSize(ImVec2(d, d));
+        float d = pUI ? (pUI->displaySize().y * 0.058f) : (padding * 3.8f);
+        this->setFixedSize(ImVec2(d, d));
 
         m_label->setPosition((size() - m_label->size()) / 2);
 }
@@ -121,17 +121,14 @@ void OButton::draw(ImGuiRenderer* renderer)
                 return;
         }
 
-        if (pUI && pUI->displaySize().y > 0.0f)
-        {
-                float d = pUI->displaySize().y * 0.060f;
-                this->setSize(ImVec2(d, d));
-        }
+        float r = (pUI && pUI->displaySize().y > 0.0f)
+                ? (pUI->displaySize().y * 0.029f)
+                : 20.0f;
+        this->setFixedSize(ImVec2(r * 2.0f, r * 2.0f));
 
         if (renderer && renderer->m_drawList)
         {
                 ImVec2 pos = absolutePosition();
-                ImVec2 sz = size();
-                float r = std::min(sz.x, sz.y) * 0.5f;
                 ImVec2 c(pos.x + r, pos.y + r);
 
                 ImColor bgCol = focused() ? ImColor(15, 20, 30, 180) : ImColor(15, 20, 30, 120);

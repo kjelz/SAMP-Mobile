@@ -188,10 +188,37 @@ void CRadar__DrawRadarMask_hook()
 {
     if (g_bDrawingMiniRadar)
     {
-        g_bDrawingRadarMask = true;
-        CRadar__DrawRadarMask();
-        g_bDrawingRadarMask = false;
+#if !VER_x32
+        float rx, ry, rw, rh;
+        GetMiniRadarRect(rx, ry, rw, rh);
+
+        // Giữ nguyên render state gốc của CRadar::DrawRadarMask (0x529438..0x5294b0)
+        RwRenderStateSet((RwRenderState)1,  RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)10, RWRSTATE(5));
+        RwRenderStateSet((RwRenderState)11, RWRSTATE(6));
+        RwRenderStateSet((RwRenderState)14, RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)9,  RWRSTATE(2));
+        RwRenderStateSet((RwRenderState)7,  RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)6,  RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)8,  RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)12, RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)29, RWRSTATE(8));
+
+        // Chỉ vẽ duy nhất mặt nạ hình chữ nhật 4 góc (bỏ vòng lặp 4 góc quạt tròn)
+        float verts[8] = {
+            rx,      ry,
+            rx + rw, ry,
+            rx,      ry + rh,
+            rx + rw, ry + rh
+        };
+        static uint16_t kRectIndices[6] = { 0, 1, 2, 2, 1, 3 };
+
+        float farZ = CHook::CallFunction<float>(g_libGTASA + 0x21CDB0);       // RwIm2DGetFarScreenZ
+        CHook::CallFunction<void>(g_libGTASA + 0x22D3F0, 4, verts, farZ);     // CSprite2d::SetMaskVertices
+        void* maVertices = *reinterpret_cast<void**>(g_libGTASA + 0x851CF0);  // CSprite2d::maVertices
+        CHook::CallFunction<void>(g_libGTASA + 0x21F760, 3, maVertices, 4, kRectIndices, 6);
         return;
+#endif
     }
     CRadar__DrawRadarMask();
 }
@@ -584,6 +611,33 @@ uint32_t CHudColours__GetIntColour(uintptr* thiz, uint8 colour_id)
 
 /* =============================================================================== */
 
+static bool IsPointInMapButton(float x, float y)
+{
+	if (!pUI) return false;
+	ImVec2 ds = pUI->displaySize();
+	float br = ds.y * 0.029f;
+	float bx = ds.x * 0.139f;
+	float by = ds.y * 0.046f;
+	float dx = x - bx;
+	float dy = y - by;
+	return (dx * dx + dy * dy) <= (br * br * 1.25f);
+}
+
+static void OpenPauseMap()
+{
+#if !VER_x32
+	void* menuMgr = reinterpret_cast<void*>(g_libGTASA + 0xC1DE40);
+	CHook::CallFunction<void>(g_libGTASA + 0x517B30, menuMgr);            // CMenuManager::SwitchMenuOnAndOff()
+	CHook::CallFunction<void>(g_libGTASA + 0x5169A4, menuMgr, (int8_t)5); // CMenuManager::SwitchToNewScreen(5 = MAP)
+#endif
+}
+
+bool (*CWidgetRadar__IsHeldDown)(void* thiz);
+bool CWidgetRadar__IsHeldDown_hook(void* thiz)
+{
+	return false; // chặn chạm minimap góc dưới-trái tự mở map lớn
+}
+
 void (*AND_TouchEvent)(int type, int num, int posX, int posY);
 void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 {
@@ -611,6 +665,14 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 			AND_TouchEvent(1, 0, 0, 0);
 			AND_TouchEvent(1, 1, 0, 0);
 			AND_TouchEvent(1, 2, 0, 0);
+			return;
+		}
+
+		// Bấm nút tròn [Map] trên-trái để mở map lớn
+		if (IsPointInMapButton((float)posX, (float)posY)) {
+			if (type == 1) { // pop/release
+				OpenPauseMap();
+			}
 			return;
 		}
 
@@ -2050,6 +2112,9 @@ void InstallHooks()
     CHook::InlineHook("_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_", &CRadar__TransformRadarPointToScreenSpace_hook, &CRadar__TransformRadarPointToScreenSpace);
     CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
     CHook::InlineHook("_ZN6CRadar13DrawRadarMaskEv", &CRadar__DrawRadarMask_hook, &CRadar__DrawRadarMask);
+#if !VER_x32
+    CHook::InlineHook("_ZN12CWidgetRadar10IsHeldDownEv", &CWidgetRadar__IsHeldDown_hook, &CWidgetRadar__IsHeldDown);
+#endif
 
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
     CHook::Redirect("_Z13RenderEffectsv", &RenderEffects);

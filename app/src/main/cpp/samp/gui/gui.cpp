@@ -199,7 +199,8 @@ void UI::renderDebug()
     if(!pSettings->Get().iFPSCounter) return;
 
     char szStr[30];
-    ImVec2 pos = ImVec2(pUI->ScaleX(40.0f), pUI->ScaleY(540.0f));
+    ImVec2 ds = pUI->displaySize();
+    ImVec2 pos = ImVec2(ds.x * 0.020f, ds.y * 0.095f);
 
     static float fps = 120.f;
     static auto lastTick = CTimer::m_snTimeInMillisecondsNonClipped;
