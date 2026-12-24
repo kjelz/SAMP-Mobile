@@ -33,7 +33,7 @@ ImVec2 UISettings::m_splashscreenLogoSize = ImVec2(640.0f, 480.0f);
 ImVec2 UISettings::m_splashScreenPBarPos = ImVec2(100.0f, 460.0f);
 ImVec2 UISettings::m_splashScreenPBarSize = ImVec2(440.0f, 10.0f);
 
-/* chat: đẩy sát góc trên trái ngay dưới hàng 3 nút [Chat] [Mic] [>>] */
+/* chat: đẩy sát góc trên trái ngay dưới hàng 4 nút [Chat] [Mic] [Map] [>>] */
 int UISettings::m_chatDispMesssages = 9;
 int UISettings::m_chatMaxMessages = 30;
 ImVec2 UISettings::m_chatPos = ImVec2(6.0f, 42.0f);
@@ -54,11 +54,11 @@ ImVec2 UISettings::m_dialogMaxSize = ImVec2(620.0f, 400.0f);
 float UISettings::m_dialogTitleHeight = 20.0f;
 float UISettings::m_dialogListItemHeight = 30.0f;
 
-/* buttonpanel: nằm vị trí thứ 3 trên hàng trên trái [Chat] [Mic] [>>] */
-ImVec2 UISettings::m_buttonPanelPos = ImVec2(74.0f, 8.0f);
+/* buttonpanel: nằm vị trí thứ 4 trên hàng trên trái [Chat] [Mic] [Map] [>>] */
+ImVec2 UISettings::m_buttonPanelPos = ImVec2(108.0f, 8.0f);
 ImVec2 UISettings::m_buttonPanelSize = ImVec2(380.0f, 28.0f);
 
-/* voice button: nằm vị trí thứ 2 trên hàng trên trái [Chat] [Mic] [>>] */
+/* voice button: nằm vị trí thứ 2 trên hàng trên trái [Chat] [Mic] [Map] [>>] */
 ImVec2 UISettings::m_buttonVoicePos = ImVec2(40.0f, 8.0f);
 ImVec2 UISettings::m_buttonVoiceSize = ImVec2(30.0f, 28.0f);
 

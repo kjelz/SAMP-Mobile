@@ -516,10 +516,10 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
             pMin, pMax,
             ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);
 
-        // Nút tròn mở map đặt cùng hàng trên-trái cạnh [Chat] [Mic] [>>]
-        float br = ds.y * 0.030f;
-        float bx = ds.x * 0.185f;
-        float by = ds.y * 0.052f;
+        // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>]
+        float br = ds.y * 0.029f;
+        float bx = ds.x * 0.139f;
+        float by = ds.y * 0.046f;
 
         renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(15, 20, 30, 120), 28);
         renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 165), 28, std::max(1.2f, 1.5f * sc));

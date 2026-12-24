@@ -144,6 +144,7 @@ void Render2dStuff_hook()
     return;
 }*/
 static bool g_bDrawingMiniRadar = false;
+static bool g_bDrawingRadarMask = false;
 
 static void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
 {
@@ -161,11 +162,38 @@ void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector
     {
         float rx, ry, rw, rh;
         GetMiniRadarRect(rx, ry, rw, rh);
-        out.x = (rx + rw * 0.5f) + in.x * (rw * 0.5f);
-        out.y = (ry + rh * 0.5f) - in.y * (rh * 0.5f);
+        float ix = in.x;
+        float iy = in.y;
+        if (g_bDrawingRadarMask)
+        {
+            // Chiếu mặt nạ tròn ra biên hình vuông để cắt minimap thành chữ nhật vuông góc
+            float ax = fabsf(ix);
+            float ay = fabsf(iy);
+            float m = (ax > ay) ? ax : ay;
+            if (m > 0.001f)
+            {
+                ix /= m;
+                iy /= m;
+            }
+        }
+        out.x = (rx + rw * 0.5f) + ix * (rw * 0.5f);
+        out.y = (ry + rh * 0.5f) - iy * (rh * 0.5f);
         return;
     }
     CRadar__TransformRadarPointToScreenSpace(out, in);
+}
+
+void (*CRadar__DrawRadarMask)();
+void CRadar__DrawRadarMask_hook()
+{
+    if (g_bDrawingMiniRadar)
+    {
+        g_bDrawingRadarMask = true;
+        CRadar__DrawRadarMask();
+        g_bDrawingRadarMask = false;
+        return;
+    }
+    CRadar__DrawRadarMask();
 }
 
 float (*CRadar__LimitRadarPoint)(CVector2D& point);
@@ -197,10 +225,10 @@ void DrawMiniRadarGTA5()
     float rx, ry, rw, rh;
     GetMiniRadarRect(rx, ry, rw, rh);
 
-    // Khớp đúng nút tròn [Map] ở hàng trên-trái cạnh [Chat] [Mic] [>>]
-    float br = ds.y * 0.030f;
-    float bx = ds.x * 0.185f;
-    float by = ds.y * 0.052f;
+    // Khớp đúng nút tròn [Map] ở hàng trên-trái giữa [Mic] và [>>]
+    float br = ds.y * 0.029f;
+    float bx = ds.x * 0.139f;
+    float by = ds.y * 0.046f;
 
     if (CTouchInterface::m_pWidgets)
     {
@@ -2021,7 +2049,7 @@ void InstallHooks()
     // Minimap chữ nhật
     CHook::InlineHook("_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_", &CRadar__TransformRadarPointToScreenSpace_hook, &CRadar__TransformRadarPointToScreenSpace);
     CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
-    // CHook::RET("_ZN6CRadar13DrawRadarMaskEv");
+    CHook::InlineHook("_ZN6CRadar13DrawRadarMaskEv", &CRadar__DrawRadarMask_hook, &CRadar__DrawRadarMask);
 
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
     CHook::Redirect("_Z13RenderEffectsv", &RenderEffects);

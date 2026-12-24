@@ -121,6 +121,12 @@ void OButton::draw(ImGuiRenderer* renderer)
                 return;
         }
 
+        if (pUI && pUI->displaySize().y > 0.0f)
+        {
+                float d = pUI->displaySize().y * 0.060f;
+                this->setSize(ImVec2(d, d));
+        }
+
         if (renderer && renderer->m_drawList)
         {
                 ImVec2 pos = absolutePosition();
