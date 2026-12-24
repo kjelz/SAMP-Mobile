@@ -4,18 +4,140 @@
 #include "../../game/game.h"
 #include "../../game/util.h"
 #include "../../net/netgame.h"
+#include "../../java/jniutil.h"
 #include "util/CUtil.h"
 #include <cstdio>
 #include <cmath>
+#include <vector>
 #include <algorithm>
 
 extern UI* pUI;
 extern CNetGame* pNetGame;
 extern CGame* pGame;
+extern CJavaWrapper* pJavaWrapper;
+extern JavaVM* javaVM;
 
 CustomHUD::CustomHUD()
 {
     for (int i = 0; i < 47; ++i) m_weaponTex[i] = nullptr;
+}
+
+bool CustomHUD::loadLogoFromAssets()
+{
+    if (!javaVM || !pJavaWrapper || !pJavaWrapper->activity) return false;
+
+    JNIEnv* env = nullptr;
+    bool didAttach = false;
+    jint envRes = javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
+    if (envRes == JNI_EDETACHED)
+    {
+        if (javaVM->AttachCurrentThread(&env, nullptr) != JNI_OK || !env)
+            return false;
+        didAttach = true;
+    }
+    else if (envRes != JNI_OK || !env)
+    {
+        return false;
+    }
+
+    auto clearEx = [&]() {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    };
+
+    bool ok = false;
+    jclass actCls = env->GetObjectClass(pJavaWrapper->activity);
+    jmethodID getAssetsMid = actCls ? env->GetMethodID(actCls, "getAssets", "()Landroid/content/res/AssetManager;") : nullptr;
+    jobject assetMgr = getAssetsMid ? env->CallObjectMethod(pJavaWrapper->activity, getAssetsMid) : nullptr;
+    clearEx();
+
+    if (assetMgr)
+    {
+        jclass amCls = env->GetObjectClass(assetMgr);
+        jmethodID openMid = amCls ? env->GetMethodID(amCls, "open", "(Ljava/lang/String;)Ljava/io/InputStream;") : nullptr;
+        jstring fileName = env->NewStringUTF("serverlogo.png");
+        jobject stream = (openMid && fileName) ? env->CallObjectMethod(assetMgr, openMid, fileName) : nullptr;
+        if (env->ExceptionCheck())
+        {
+            env->ExceptionClear();
+            stream = nullptr;
+        }
+
+        if (stream)
+        {
+            jclass bfCls = env->FindClass("android/graphics/BitmapFactory");
+            jmethodID decodeMid = bfCls ? env->GetStaticMethodID(bfCls, "decodeStream", "(Ljava/io/InputStream;)Landroid/graphics/Bitmap;") : nullptr;
+            jobject bmp = decodeMid ? env->CallStaticObjectMethod(bfCls, decodeMid, stream) : nullptr;
+            clearEx();
+
+            jclass isCls = env->GetObjectClass(stream);
+            jmethodID closeMid = isCls ? env->GetMethodID(isCls, "close", "()V") : nullptr;
+            if (closeMid) { env->CallVoidMethod(stream, closeMid); clearEx(); }
+
+            if (bmp)
+            {
+                jclass bmpCls = env->GetObjectClass(bmp);
+                jmethodID getW = env->GetMethodID(bmpCls, "getWidth", "()I");
+                jmethodID getH = env->GetMethodID(bmpCls, "getHeight", "()I");
+                jmethodID getPixels = env->GetMethodID(bmpCls, "getPixels", "([IIIIIII)V");
+                jmethodID recycle = env->GetMethodID(bmpCls, "recycle", "()V");
+
+                jint w = getW ? env->CallIntMethod(bmp, getW) : 0;
+                jint h = getH ? env->CallIntMethod(bmp, getH) : 0;
+
+                if (w > 0 && h > 0 && w <= 1024 && h <= 1024 && getPixels)
+                {
+                    jintArray arr = env->NewIntArray(w * h);
+                    if (arr)
+                    {
+                        env->CallVoidMethod(bmp, getPixels, arr, 0, w, 0, 0, w, h);
+                        clearEx();
+
+                        jint* argb = env->GetIntArrayElements(arr, nullptr);
+                        if (argb)
+                        {
+                            RwRaster* raster = RwRasterCreate(w, h, 32, rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+                            if (raster)
+                            {
+                                uint8_t* dst = (uint8_t*)RwRasterLock(raster, 0, rwRASTERLOCKWRITE);
+                                if (dst)
+                                {
+                                    for (int i = 0; i < w * h; ++i)
+                                    {
+                                        uint32_t c = (uint32_t)argb[i];
+                                        dst[i * 4 + 0] = (uint8_t)((c >> 16) & 0xFF); // R
+                                        dst[i * 4 + 1] = (uint8_t)((c >> 8) & 0xFF);  // G
+                                        dst[i * 4 + 2] = (uint8_t)(c & 0xFF);         // B
+                                        dst[i * 4 + 3] = (uint8_t)((c >> 24) & 0xFF); // A
+                                    }
+                                    RwRasterUnlock(raster);
+                                    m_logoRaster = raster;
+                                    ok = true;
+                                }
+                            }
+                            env->ReleaseIntArrayElements(arr, argb, JNI_ABORT);
+                        }
+                        env->DeleteLocalRef(arr);
+                    }
+                }
+
+                if (recycle) { env->CallVoidMethod(bmp, recycle); clearEx(); }
+                if (bmpCls) env->DeleteLocalRef(bmpCls);
+                env->DeleteLocalRef(bmp);
+            }
+
+            if (isCls) env->DeleteLocalRef(isCls);
+            if (bfCls) env->DeleteLocalRef(bfCls);
+            env->DeleteLocalRef(stream);
+        }
+
+        if (fileName) env->DeleteLocalRef(fileName);
+        if (amCls) env->DeleteLocalRef(amCls);
+        env->DeleteLocalRef(assetMgr);
+    }
+
+    if (actCls) env->DeleteLocalRef(actCls);
+    if (didAttach) javaVM->DetachCurrentThread();
+    return ok;
 }
 
 void CustomHUD::loadTextures()
@@ -23,8 +145,11 @@ void CustomHUD::loadTextures()
     if (m_texturesLoaded) return;
     m_texturesLoaded = true;
 
-    // Đặt ảnh PNG tên "serverlogo" và "gun_0".."gun_46" vào database texture "samp" (samp.txd)
-    m_logoTex = (RwTexture*)CUtil::LoadTextureFromDB("samp", "serverlogo");
+    // Ưu tiên nạp logo trực tiếp từ app/src/main/assets/serverlogo.png
+    if (!loadLogoFromAssets())
+    {
+        m_logoTex = (RwTexture*)CUtil::LoadTextureFromDB("samp", "serverlogo");
+    }
 
     char texName[24];
     for (int i = 0; i < 47; ++i)
@@ -132,7 +257,6 @@ void CustomHUD::drawFallbackLogo(ImGuiRenderer* r, const ImVec2& pos, float size
     if (!r->m_drawList) return;
     const ImColor white(255, 255, 255, 255);
     float cx = pos.x + size * 0.5f;
-    // Khối chữ T/mũi tên tối giản giống layout mẫu khi chưa có file serverlogo
     r->m_drawList->AddTriangleFilled(
         ImVec2(pos.x + size * 0.06f, pos.y + size * 0.10f),
         ImVec2(pos.x + size * 0.94f, pos.y + size * 0.10f),
@@ -163,7 +287,6 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
 
     loadTextures();
 
-    // Tỉ lệ theo độ phân giải màn hình (chuẩn 1920x1080)
     float sx = pUI->ScaleX(1.0f);
     float sy = pUI->ScaleY(1.0f);
     float sc = std::min(sx, sy);
@@ -177,7 +300,7 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     float fsValue = 28.0f * sc;
     float fsAmmoBig = 36.0f * sc;
     float iconSz = 16.0f * sc;
-    float gap = 28.0f * sc;
+    float gap = 42.0f * sc;
     float marginRight = 36.0f * sc;
     float marginTop = 28.0f * sc;
     float logoSz = 112.0f * sc;
@@ -188,12 +311,11 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         return base > 0.0f ? sz.x * (fs / base) : sz.x;
     };
 
-    // Lấy dữ liệu thật từ client
     int localId = pPool->GetLocalPlayerID();
     int ping = pPool->GetLocalPlayerPing();
     int money = pGame->GetLocalMoney();
 
-    int onlineCount = 1; // tính cả bản thân
+    int onlineCount = 1;
     for (int i = 0; i < MAX_PLAYERS; ++i)
     {
         if (i != localId && pPool->GetSlotState(i))
@@ -220,19 +342,19 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     std::string strMoney = formatMoney(money);
     std::string strBank = formatMoney(m_bank);
 
-    // Mốc phải của vùng text (bên trái Logo)
     float rightEdge = pUI->displaySize().x - marginRight;
     float logoX = rightEdge - logoSz;
     float logoY = marginTop;
     float textRight = logoX - 24.0f * sc;
 
-    // Vẽ Logo server
-    if (m_logoTex && m_logoTex->raster)
+    // Vẽ Logo server (ưu tiên từ assets/serverlogo.png, fallback samp.txd, cuối cùng là vector tạm)
+    if (m_logoRaster)
+        renderer->drawImage(ImVec2(logoX, logoY), ImVec2(logoX + logoSz, logoY + logoSz), (ImTextureID)m_logoRaster);
+    else if (m_logoTex && m_logoTex->raster)
         renderer->drawImage(ImVec2(logoX, logoY), ImVec2(logoX + logoSz, logoY + logoSz), (ImTextureID)m_logoTex->raster);
     else
         drawFallbackLogo(renderer, ImVec2(logoX, logoY), logoSz);
 
-    // Helper vẽ 1 cột: nhãn + icon đỏ nhỏ phía trên, giá trị to phía dưới (căn phải)
     auto drawStat = [&](float colRight, float y, const char* label, const std::string& val, int iconType)
     {
         float lw = textW(label, fsLabel);
@@ -274,21 +396,17 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         float clipW = textW(bufClip, fsAmmoBig);
         float ammoBlockW = std::max(resW, clipW);
 
-        // Đạn dự trữ + icon đạn đỏ (phía trên)
         renderer->drawText(ImVec2(rightEdge - iconSz - 5.0f * sc - textW(bufReserve, fsLabel), row3Y),
                            colLabel, bufReserve, true, fsLabel);
         drawIconAmmo(renderer, ImVec2(rightEdge - iconSz, row3Y + 1.0f * sc), iconSz, colAccent);
 
-        // Đạn trong băng (to trắng phía dưới)
         renderer->drawText(ImVec2(rightEdge - clipW, row3Y + fsLabel + 1.0f * sc),
                            colValue, bufClip, true, fsAmmoBig);
 
-        // Vạch dọc |
         float divX = rightEdge - ammoBlockW - 14.0f * sc;
         renderer->drawLine(ImVec2(divX, row3Y + 2.0f * sc),
                            ImVec2(divX, row3Y + fsLabel + fsAmmoBig + 2.0f * sc), colDivider, 2.0f * sc);
 
-        // Ảnh súng bên trái vạch dọc
         float gunH = 54.0f * sc;
         float gunW = 148.0f * sc;
         float gunX = divX - 16.0f * sc - gunW;
@@ -305,7 +423,6 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     }
     else
     {
-        // Tay không / cận chiến
         float gunH = 50.0f * sc;
         float gunW = 50.0f * sc;
         if (wepId < 47 && m_weaponTex[wepId] && m_weaponTex[wepId]->raster)
@@ -317,21 +434,19 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     {
         ImVec2 ds = pUI->displaySize();
         float rx = ds.x * 0.020f;
-        float ry = ds.y * 0.720f;
         float rw = ds.x * 0.165f;
-        float rh = ds.y * 0.235f;
+        float rh = rw / 1.55f;
+        float ry = ds.y - rh - ds.y * 0.045f;
 
         ImVec2 pMin(rx, ry);
         ImVec2 pMax(rx + rw, ry + rh);
         float rounding = 4.0f * sc;
 
-        // Viền tối ngoài tạo độ nổi
         renderer->m_drawList->AddRect(
             ImVec2(pMin.x - 1.5f * sc, pMin.y - 1.5f * sc),
             ImVec2(pMax.x + 1.5f * sc, pMax.y + 1.5f * sc),
             ImColor(0, 0, 0, 175), rounding, 0, 3.0f * sc);
 
-        // Viền trắng mỏng bên trong
         renderer->m_drawList->AddRect(
             pMin, pMax,
             ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);

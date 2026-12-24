@@ -148,10 +148,10 @@ static bool g_bDrawingMiniRadar = false;
 static void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
 {
     ImVec2 ds = pUI ? pUI->displaySize() : ImVec2(1920.0f, 1080.0f);
-    rx = ds.x * 0.020f;   // cách mép trái 2%
-    ry = ds.y * 0.720f;   // nằm góc dưới trái
-    rw = ds.x * 0.165f;   // rộng chữ nhật kiểu GTA 5
-    rh = ds.y * 0.235f;   // cao chữ nhật kiểu GTA 5
+    rx = ds.x * 0.020f;
+    rw = ds.x * 0.165f;
+    rh = rw / 1.55f;                // luôn chữ nhật ngang chuẩn GTA 5
+    ry = ds.y - rh - ds.y * 0.045f; // neo sát góc dưới-trái
 }
 
 void (*CRadar__TransformRadarPointToScreenSpace)(CVector2D& out, const CVector2D& in);
@@ -228,7 +228,26 @@ void Render2dStuff()
     CHook::CallFunction<void>("_ZN4CHud14DrawCrossHairsEv");
     //	GPS::Draw();
     //
-    ((void(*)(bool) )(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)) )(false); // CTouchInterface::DrawAll
+    if (CTouchInterface::m_pWidgets)
+    {
+        CWidgetGta* savedPlayerInfo = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_PLAYER_INFO];
+        CWidgetGta* savedRadar      = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
+        CWidgetGta* savedVitalStats = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VITAL_STATS];
+
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_PLAYER_INFO] = nullptr;
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]       = nullptr;
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VITAL_STATS] = nullptr;
+
+        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)))(false);
+
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_PLAYER_INFO] = savedPlayerInfo;
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]       = savedRadar;
+        CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VITAL_STATS] = savedVitalStats;
+    }
+    else
+    {
+        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)))(false);
+    }
 
     CHook::CallFunction<void>("_Z12emu_GammaSeth", 1);
 

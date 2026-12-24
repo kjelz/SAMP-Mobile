@@ -6,6 +6,7 @@
 #include "../widget.h"
 
 struct RwTexture;
+struct RwRaster;
 
 class CustomHUD : public Widget
 {
@@ -24,6 +25,7 @@ private:
     static const char* getWeaponName(uint8_t weaponId);
 
     void loadTextures();
+    bool loadLogoFromAssets();
     void drawIconUser(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
     void drawIconCard(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
     void drawIconWallet(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
@@ -34,6 +36,7 @@ private:
 private:
     bool m_texturesLoaded = false;
     RwTexture* m_logoTex = nullptr;
+    RwRaster* m_logoRaster = nullptr;
     RwTexture* m_weaponTex[47] = { nullptr };
 
     int64_t m_bank = 0;
