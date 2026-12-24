@@ -26,6 +26,7 @@ private:
 
     void loadTextures();
     bool loadLogoFromAssets();
+    void drawSpeedometer(ImGuiRenderer* renderer, float sc);
     void drawIconUser(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
     void drawIconCard(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
     void drawIconWallet(ImGuiRenderer* renderer, const ImVec2& pos, float size, const ImColor& col);
@@ -42,4 +43,9 @@ private:
     int64_t m_bank = 0;
     std::string m_job = "CITIZEN";
     int m_maxPlayers = 128;
+
+    float m_smoothRpm = 0.08f;
+    float m_smoothSpeed = 0.0f;
+    float m_smoothBoost = 0.0f;
+    float m_smoothHealth = 1.0f;
 };

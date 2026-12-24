@@ -195,16 +195,37 @@ void DrawMiniRadarGTA5()
 
     float rx, ry, rw, rh;
     GetMiniRadarRect(rx, ry, rw, rh);
-    float sh = pUI->displaySize().y;
+
+    // Khớp đúng vị trí nút tròn nhỏ góc dưới-trái bên trong khung minimap
+    float br = rh * 0.17f;
+    float bx = rx + br + rw * 0.045f;
+    float by = ry + rh - br - rh * 0.075f;
+
+    if (CTouchInterface::m_pWidgets)
+    {
+        CWidgetGta* wRadar = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
+        if (wRadar)
+        {
+            wRadar->m_fOriginX = rx + rw * 0.5f;
+            wRadar->m_fOriginY = ry + rh * 0.5f;
+            wRadar->m_fScaleX  = rw * 0.5f;
+            wRadar->m_fScaleY  = rh * 0.5f;
+
+            wRadar->m_RectScreen.left   = rx;
+            wRadar->m_RectScreen.top    = ry;
+            wRadar->m_RectScreen.right  = rx + rw;
+            wRadar->m_RectScreen.bottom = ry + rh;
+
+            // Chỉ giữ vùng chạm tại đúng nút tròn nhỏ mở map
+            wRadar->m_RectPaddedScreen.left   = bx - br;
+            wRadar->m_RectPaddedScreen.top    = by - br;
+            wRadar->m_RectPaddedScreen.right  = bx + br;
+            wRadar->m_RectPaddedScreen.bottom = by + br;
+        }
+    }
 
     g_bDrawingMiniRadar = true;
-    glEnable(GL_SCISSOR_TEST);
-    glScissor((GLint)rx, (GLint)(sh - (ry + rh)), (GLsizei)rw, (GLsizei)rh);
-
-    // Gọi hàm vẽ Radar gốc (giữ nguyên icon/blip và mũi tên nhân vật)
     CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv");
-
-    glDisable(GL_SCISSOR_TEST);
     g_bDrawingMiniRadar = false;
 }
 

@@ -3,12 +3,14 @@
 #include "../gui.h"
 #include "../../game/game.h"
 #include "../../game/util.h"
+#include "../../game/playerped.h"
+#include "../../game/vehicle.h"
+#include "../../game/Entity/CVehicleGTA.h"
 #include "../../net/netgame.h"
 #include "../../java/jniutil.h"
 #include "util/CUtil.h"
 #include <cstdio>
 #include <cmath>
-#include <vector>
 #include <algorithm>
 
 extern UI* pUI;
@@ -16,6 +18,102 @@ extern CNetGame* pNetGame;
 extern CGame* pGame;
 extern CJavaWrapper* pJavaWrapper;
 extern JavaVM* javaVM;
+
+namespace
+{
+    constexpr float kPi = 3.14159265f;
+
+    float clampf(float v, float lo, float hi)
+    {
+        return (v < lo) ? lo : ((v > hi) ? hi : v);
+    }
+
+    // Vẽ 1 ký tự LED 7 thanh: bit 0=A(top), 1=B(TR), 2=C(BR), 3=D(bot), 4=E(BL), 5=F(TL), 6=G(mid)
+    void drawSevenSegMask(ImDrawList* dl, float x, float y, float w, float h, int mask,
+                          const ImColor& litCol, const ImColor& ghostCol, float thick, bool showGhost)
+    {
+        float gap = thick * 0.65f;
+        float midY = y + h * 0.5f;
+
+        auto seg = [&](int bit, ImVec2 a, ImVec2 b) {
+            bool on = (mask & (1 << bit)) != 0;
+            if (!on && !showGhost) return;
+            if (on)
+            {
+                // Quầng sáng amber nhẹ dưới thanh LED đang sáng
+                ImColor glow(litCol.Value.x, litCol.Value.y, litCol.Value.z, 0.28f);
+                dl->AddLine(a, b, glow, thick * 2.2f);
+                dl->AddLine(a, b, litCol, thick);
+            }
+            else
+            {
+                dl->AddLine(a, b, ghostCol, thick);
+            }
+        };
+
+        seg(0, ImVec2(x + gap, y),               ImVec2(x + w - gap, y));             // A
+        seg(1, ImVec2(x + w, y + gap),           ImVec2(x + w, midY - gap * 0.8f));   // B
+        seg(2, ImVec2(x + w, midY + gap * 0.8f), ImVec2(x + w, y + h - gap));         // C
+        seg(3, ImVec2(x + gap, y + h),           ImVec2(x + w - gap, y + h));         // D
+        seg(4, ImVec2(x, midY + gap * 0.8f),     ImVec2(x, y + h - gap));             // E
+        seg(5, ImVec2(x, y + gap),               ImVec2(x, midY - gap * 0.8f));       // F
+        seg(6, ImVec2(x + gap, midY),            ImVec2(x + w - gap, midY));          // G
+    }
+
+    int digitToMask(int d)
+    {
+        static const int kMasks[10] = {
+            0x3F, // 0
+            0x06, // 1
+            0x5B, // 2
+            0x4F, // 3
+            0x66, // 4
+            0x6D, // 5
+            0x7D, // 6
+            0x07, // 7
+            0x7F, // 8
+            0x6F  // 9
+        };
+        if (d < 0 || d > 9) return 0;
+        return kMasks[d];
+    }
+
+    int gearCharToMask(char g)
+    {
+        if (g >= '0' && g <= '9') return digitToMask(g - '0');
+        if (g == 'N') return 0x37; // chữ n/N LED cách điệu
+        if (g == 'R') return 0x50; // chữ r LED
+        return 0;
+    }
+
+    void drawGlowingNeedle(ImDrawList* dl, ImVec2 center, float angle, float innerR, float outerR, float thick)
+    {
+        float ca = cosf(angle);
+        float sa = sinf(angle);
+        ImVec2 p0(center.x - ca * innerR, center.y - sa * innerR);
+        ImVec2 p1(center.x + ca * outerR, center.y + sa * outerR);
+
+        dl->AddLine(p0, p1, ImColor(255, 45, 25, 65),  thick * 3.4f);
+        dl->AddLine(p0, p1, ImColor(255, 55, 30, 145), thick * 1.9f);
+        dl->AddLine(p0, p1, ImColor(255, 40, 20, 255), thick);
+    }
+
+    void drawCenteredText(ImDrawList* dl, ImVec2 pos, const ImColor& col, const char* text, float glowAlpha = 0.0f)
+    {
+        ImVec2 sz = ImGui::CalcTextSize(text);
+        ImVec2 p(pos.x - sz.x * 0.5f, pos.y - sz.y * 0.5f);
+        if (glowAlpha > 0.0f)
+        {
+            ImColor glow(col.Value.x, col.Value.y, col.Value.z, glowAlpha);
+            dl->AddText(ImVec2(p.x - 1.0f, p.y), glow, text);
+            dl->AddText(ImVec2(p.x + 1.0f, p.y), glow, text);
+            dl->AddText(ImVec2(p.x, p.y - 1.0f), glow, text);
+            dl->AddText(ImVec2(p.x, p.y + 1.0f), glow, text);
+        }
+        dl->AddText(ImVec2(p.x + 1.0f, p.y + 1.0f), ImColor(0, 0, 0, 185), text);
+        dl->AddText(p, col, text);
+    }
+}
 
 CustomHUD::CustomHUD()
 {
@@ -104,10 +202,10 @@ bool CustomHUD::loadLogoFromAssets()
                                     for (int i = 0; i < w * h; ++i)
                                     {
                                         uint32_t c = (uint32_t)argb[i];
-                                        dst[i * 4 + 0] = (uint8_t)((c >> 16) & 0xFF); // R
-                                        dst[i * 4 + 1] = (uint8_t)((c >> 8) & 0xFF);  // G
-                                        dst[i * 4 + 2] = (uint8_t)(c & 0xFF);         // B
-                                        dst[i * 4 + 3] = (uint8_t)((c >> 24) & 0xFF); // A
+                                        dst[i * 4 + 0] = (uint8_t)((c >> 16) & 0xFF);
+                                        dst[i * 4 + 1] = (uint8_t)((c >> 8) & 0xFF);
+                                        dst[i * 4 + 2] = (uint8_t)(c & 0xFF);
+                                        dst[i * 4 + 3] = (uint8_t)((c >> 24) & 0xFF);
                                     }
                                     RwRasterUnlock(raster);
                                     m_logoRaster = raster;
@@ -145,134 +243,225 @@ void CustomHUD::loadTextures()
     if (m_texturesLoaded) return;
     m_texturesLoaded = true;
 
-    // Ưu tiên nạp logo trực tiếp từ app/src/main/assets/serverlogo.png
     if (!loadLogoFromAssets())
     {
         m_logoTex = (RwTexture*)CUtil::LoadTextureFromDB("samp", "serverlogo");
     }
+}
 
-    char texName[24];
-    for (int i = 0; i < 47; ++i)
+std::string CustomHUD::formatMoney(int64_t amount) { return ""; }
+const char* CustomHUD::getWeaponName(uint8_t id) { return ""; }
+void CustomHUD::drawIconUser(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col) {}
+void CustomHUD::drawIconCard(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col) {}
+void CustomHUD::drawIconWallet(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col) {}
+void CustomHUD::drawIconSignal(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col) {}
+void CustomHUD::drawIconAmmo(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col) {}
+void CustomHUD::drawFallbackLogo(ImGuiRenderer* r, const ImVec2& pos, float size) {}
+
+void CustomHUD::drawSpeedometer(ImGuiRenderer* renderer, float sc)
+{
+    if (!pGame || !renderer || !renderer->m_drawList) return;
+
+    CPlayerPed* pPed = pGame->FindPlayerPed();
+    if (!pPed) return;
+
+    CVehicle* pSampVeh = pPed->GetCurrentVehicle();
+    CVehicleGTA* pGtaVeh = pPed->GetGtaVehicle();
+    if (!pSampVeh || !pGtaVeh)
     {
-        snprintf(texName, sizeof(texName), "gun_%d", i);
-        m_weaponTex[i] = (RwTexture*)CUtil::LoadTextureFromDB("samp", texName);
+        m_smoothRpm = 0.08f;
+        m_smoothSpeed = 0.0f;
+        m_smoothBoost = 0.0f;
+        return;
     }
-}
 
-std::string CustomHUD::formatMoney(int64_t amount)
-{
-    bool neg = amount < 0;
-    uint64_t absVal = neg ? (uint64_t)(-amount) : (uint64_t)amount;
-
-    char raw[32];
-    snprintf(raw, sizeof(raw), "%llu", (unsigned long long)absVal);
-
-    std::string s(raw);
-    std::string out;
-    int count = 0;
-    for (int i = (int)s.size() - 1; i >= 0; --i)
+    // CHỈ hiện đồng hồ khi động cơ xe đang khởi động (engine ON)
+    if (pSampVeh->GetEngineState() != 1)
     {
-        if (count > 0 && count % 3 == 0) out.push_back('.');
-        out.push_back(s[i]);
-        count++;
+        m_smoothRpm = 0.0f;
+        m_smoothSpeed = 0.0f;
+        m_smoothBoost = 0.0f;
+        return;
     }
-    std::reverse(out.begin(), out.end());
-    return std::string(neg ? "-$" : "$") + out + ".00";
-}
 
-const char* CustomHUD::getWeaponName(uint8_t id)
-{
-    switch (id)
+    // Tính tốc độ (km/h), vòng tua RPM mô phỏng theo gear, boost & độ bền máy
+    const CVector& vel = pGtaVeh->m_vecMoveSpeed;
+    float speedKmh = sqrtf(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) * 180.0f;
+    float gas = clampf(fabsf(pGtaVeh->m_fGasPedal), 0.0f, 1.0f);
+    unsigned char rawGear = pGtaVeh->m_nCurrentGear;
+
+    float targetRpm = 0.11f;
+    if (speedKmh < 1.5f)
     {
-        case 0:  return "FIST";
-        case 1:  return "KNUCKLES";
-        case 4:  return "KNIFE";
-        case 5:  return "BAT";
-        case 22: return "9MM";
-        case 23: return "SILENCED";
-        case 24: return "DEAGLE";
-        case 25: return "SHOTGUN";
-        case 26: return "SAWN-OFF";
-        case 27: return "SPAS-12";
-        case 28: return "UZI";
-        case 29: return "MP5";
-        case 30: return "AK-47";
-        case 31: return "M4";
-        case 32: return "TEC-9";
-        case 33: return "RIFLE";
-        case 34: return "SNIPER";
-        default: return "WEAPON";
+        targetRpm = 0.10f + gas * 0.48f;
     }
-}
+    else
+    {
+        float gearMax = 38.0f + (float)std::max((int)rawGear, 1) * 32.0f;
+        float ratio = fmodf(speedKmh, 44.0f) / 44.0f;
+        float load = speedKmh / gearMax;
+        targetRpm = clampf(0.24f + ratio * 0.46f + load * 0.25f + gas * 0.14f, 0.14f, 0.96f);
+    }
 
-void CustomHUD::drawIconUser(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col)
-{
-    if (!r->m_drawList) return;
-    r->m_drawList->AddCircleFilled(ImVec2(p.x + s * 0.5f, p.y + s * 0.30f), s * 0.24f, col);
-    r->m_drawList->AddRectFilled(ImVec2(p.x + s * 0.14f, p.y + s * 0.58f),
-                                 ImVec2(p.x + s * 0.86f, p.y + s * 0.96f), col, s * 0.22f);
-}
+    float targetBoost = clampf(gas * 0.72f + (speedKmh / 240.0f) * 0.30f, 0.0f, 1.0f);
+    float targetHealth = clampf((pGtaVeh->fHealth - 250.0f) / 750.0f, 0.0f, 1.0f);
 
-void CustomHUD::drawIconCard(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col)
-{
-    if (!r->m_drawList) return;
-    r->m_drawList->AddRectFilled(ImVec2(p.x, p.y + s * 0.18f),
-                                 ImVec2(p.x + s, p.y + s * 0.86f), col, s * 0.15f);
-    r->m_drawList->AddRectFilled(ImVec2(p.x + s * 0.12f, p.y + s * 0.36f),
-                                 ImVec2(p.x + s * 0.88f, p.y + s * 0.48f), ImColor(20, 20, 24, 220), 0.0f);
-}
+    m_smoothRpm    += (targetRpm - m_smoothRpm) * 0.14f;
+    m_smoothSpeed  += (speedKmh - m_smoothSpeed) * 0.18f;
+    m_smoothBoost  += (targetBoost - m_smoothBoost) * 0.12f;
+    m_smoothHealth += (targetHealth - m_smoothHealth) * 0.10f;
 
-void CustomHUD::drawIconWallet(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col)
-{
-    if (!r->m_drawList) return;
-    r->m_drawList->AddRectFilled(ImVec2(p.x, p.y + s * 0.16f),
-                                 ImVec2(p.x + s, p.y + s * 0.88f), col, s * 0.15f);
-    r->m_drawList->AddCircleFilled(ImVec2(p.x + s * 0.72f, p.y + s * 0.52f), s * 0.13f, ImColor(20, 20, 24, 220));
-}
+    ImDrawList* dl = renderer->m_drawList;
+    ImVec2 ds = pUI->displaySize();
 
-void CustomHUD::drawIconSignal(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col)
-{
-    if (!r->m_drawList) return;
-    float w = s * 0.22f;
-    float gap = s * 0.10f;
-    r->m_drawList->AddRectFilled(ImVec2(p.x, p.y + s * 0.62f),
-                                 ImVec2(p.x + w, p.y + s * 0.94f), col, 1.0f);
-    r->m_drawList->AddRectFilled(ImVec2(p.x + w + gap, p.y + s * 0.38f),
-                                 ImVec2(p.x + w * 2 + gap, p.y + s * 0.94f), col, 1.0f);
-    r->m_drawList->AddRectFilled(ImVec2(p.x + (w + gap) * 2, p.y + s * 0.12f),
-                                 ImVec2(p.x + w * 3 + gap * 2, p.y + s * 0.94f), col, 1.0f);
-}
+    // Cụm đồng hồ gọn cho mobile ở giữa phía dưới màn hình
+    float R = 68.0f * sc;
+    float k = R / 104.0f;
+    ImVec2 mainC(ds.x * 0.520f, ds.y - R * 1.18f - 14.0f * sc);
 
-void CustomHUD::drawIconAmmo(ImGuiRenderer* r, const ImVec2& p, float s, const ImColor& col)
-{
-    if (!r->m_drawList) return;
-    r->m_drawList->AddRectFilled(ImVec2(p.x + s * 0.22f, p.y + s * 0.10f),
-                                 ImVec2(p.x + s * 0.78f, p.y + s * 0.92f), col, s * 0.10f);
-    r->m_drawList->AddLine(ImVec2(p.x + s * 0.22f, p.y + s * 0.34f),
-                           ImVec2(p.x + s * 0.78f, p.y + s * 0.34f), ImColor(20, 20, 24, 200), 1.0f);
-}
+    // Nền tròn tối mờ để đồng hồ amber nổi bật rõ trên nền đường sáng
+    dl->AddCircleFilled(mainC, R * 1.08f, ImColor(8, 10, 14, 150), 48);
+    dl->AddCircleFilled(mainC, R * 0.96f, ImColor(12, 14, 18, 165), 48);
+    dl->AddCircle(mainC, R * 1.08f, ImColor(255, 190, 95, 55), 48, std::max(1.0f, 1.2f * k));
 
-void CustomHUD::drawFallbackLogo(ImGuiRenderer* r, const ImVec2& pos, float size)
-{
-    if (!r->m_drawList) return;
-    const ImColor white(255, 255, 255, 255);
-    float cx = pos.x + size * 0.5f;
-    r->m_drawList->AddTriangleFilled(
-        ImVec2(pos.x + size * 0.06f, pos.y + size * 0.10f),
-        ImVec2(pos.x + size * 0.94f, pos.y + size * 0.10f),
-        ImVec2(cx, pos.y + size * 0.42f), white);
-    r->m_drawList->AddTriangleFilled(
-        ImVec2(cx, pos.y + size * 0.22f),
-        ImVec2(pos.x + size * 0.76f, pos.y + size * 0.66f),
-        ImVec2(pos.x + size * 0.24f, pos.y + size * 0.66f), white);
-    r->m_drawList->AddTriangleFilled(
-        ImVec2(cx, pos.y + size * 0.56f),
-        ImVec2(pos.x + size * 0.64f, pos.y + size * 0.78f),
-        ImVec2(pos.x + size * 0.36f, pos.y + size * 0.78f), white);
-    r->m_drawList->AddTriangleFilled(
-        ImVec2(pos.x + size * 0.36f, pos.y + size * 0.78f),
-        ImVec2(pos.x + size * 0.64f, pos.y + size * 0.78f),
-        ImVec2(cx, pos.y + size * 0.94f), white);
+    const float aStart = 2.3561945f; // 135 độ (0)
+    const float aEnd   = 7.0685835f; // 405 độ (10)
+    const float aSweep = aEnd - aStart;
+
+    ImColor amber(255, 195, 90, 245);
+    ImColor amberGlow(255, 165, 55, 70);
+    ImColor redline(255, 55, 30, 250);
+    ImColor redlineGlow(255, 45, 20, 85);
+
+    // Vạch chia RPM 0..10 (major + minor) và số
+    for (int i = 0; i <= 20; ++i)
+    {
+        float t = (float)i / 20.0f;
+        float a = aStart + t * aSweep;
+        bool major = (i % 2 == 0);
+        bool isRed = (i >= 16); // 8..10
+
+        float rOut = R * 0.95f;
+        float rIn  = major ? R * 0.80f : R * 0.88f;
+        ImVec2 p0(mainC.x + cosf(a) * rIn,  mainC.y + sinf(a) * rIn);
+        ImVec2 p1(mainC.x + cosf(a) * rOut, mainC.y + sinf(a) * rOut);
+
+        float thick = std::max(1.0f, (major ? 3.0f : 1.7f) * k);
+        dl->AddLine(p0, p1, isRed ? redlineGlow : amberGlow, thick * 2.2f);
+        dl->AddLine(p0, p1, isRed ? redline : amber, thick);
+
+        if (major)
+        {
+            char numBuf[8];
+            snprintf(numBuf, sizeof(numBuf), "%d", i / 2);
+            float rTxt = R * 0.65f;
+            ImVec2 tp(mainC.x + cosf(a) * rTxt, mainC.y + sinf(a) * rTxt);
+            drawCenteredText(dl, tp, isRed ? ImColor(255, 120, 85, 255) : amber, numBuf, 0.25f);
+        }
+    }
+
+    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.29f), ImColor(255, 205, 130, 210), "RPM", 0.15f);
+    drawCenteredText(dl, ImVec2(mainC.x, mainC.y - R * 0.17f), ImColor(255, 205, 130, 165), "X1000", 0.0f);
+
+    // Chữ số LED 7 thanh: Gear (R / N / 1..6)
+    char gearCh = 'N';
+    if (speedKmh < 1.5f)      gearCh = 'N';
+    else if (rawGear == 0)    gearCh = 'R';
+    else                      gearCh = (char)('0' + std::min((int)rawGear, 9));
+
+    ImColor ledLit(255, 205, 105, 250);
+    ImColor ledGhost(110, 68, 22, 30);
+
+    float gW = R * 0.18f;
+    float gH = R * 0.30f;
+    drawSevenSegMask(dl, mainC.x - gW * 0.5f, mainC.y + R * 0.22f, gW, gH,
+                     gearCharToMask(gearCh), ledLit, ledGhost, std::max(1.4f, 2.8f * k), true);
+
+    // Khung tối & LED 7 thanh 3 chữ số cho km/h (có bóng mờ 888 phía sau)
+    int dispSpeed = std::min((int)(m_smoothSpeed + 0.5f), 999);
+    float dW = R * 0.16f;
+    float dH = R * 0.26f;
+    float dGap = R * 0.08f;
+    float totalW = dW * 3.0f + dGap * 2.0f;
+    float sX = mainC.x - totalW * 0.5f;
+    float sY = mainC.y + R * 0.60f;
+
+    dl->AddRectFilled(
+        ImVec2(sX - 6.0f * k, sY - 4.0f * k),
+        ImVec2(sX + totalW + 6.0f * k, sY + dH + 4.0f * k),
+        ImColor(8, 10, 12, 210), 3.0f * k);
+
+    int hDigit = (dispSpeed / 100) % 10;
+    int tDigit = (dispSpeed / 10) % 10;
+    int oDigit = dispSpeed % 10;
+
+    drawSevenSegMask(dl, sX, sY, dW, dH,
+                     (dispSpeed >= 100) ? digitToMask(hDigit) : 0, ledLit, ledGhost, std::max(1.2f, 2.5f * k), true);
+    drawSevenSegMask(dl, sX + dW + dGap, sY, dW, dH,
+                     (dispSpeed >= 10) ? digitToMask(tDigit) : 0, ledLit, ledGhost, std::max(1.2f, 2.5f * k), true);
+    drawSevenSegMask(dl, sX + (dW + dGap) * 2.0f, sY, dW, dH,
+                     digitToMask(oDigit), ledLit, ledGhost, std::max(1.2f, 2.5f * k), true);
+
+    drawCenteredText(dl, ImVec2(mainC.x, sY + dH + 10.0f * k), ImColor(245, 245, 245, 235), "km/h", 0.0f);
+
+    // Quầng sáng đỏ & kim RPM ở tâm
+    float needleAngle = aStart + clampf(m_smoothRpm, 0.0f, 1.0f) * aSweep;
+    dl->AddCircle(mainC, R * 0.14f, ImColor(255, 45, 25, 85), 24, std::max(2.0f, 4.8f * k));
+    dl->AddCircle(mainC, R * 0.11f, ImColor(255, 50, 25, 200), 24, std::max(1.2f, 2.0f * k));
+    drawGlowingNeedle(dl, mainC, needleAngle, R * 0.08f, R * 0.87f, std::max(1.4f, 2.6f * k));
+    dl->AddCircleFilled(mainC, R * 0.075f, ImColor(14, 14, 18, 255), 20);
+
+    // ================= 3 ĐỒNG HỒ PHỤ XẾP DỌC BÊN TRÁI =================
+    float mr = R * 0.30f;
+    float mx = mainC.x - R * 1.46f;
+    float myTop = mainC.y - R * 0.66f;
+    float myMid = mainC.y + R * 0.04f;
+    float myBot = mainC.y + R * 0.74f;
+
+    auto drawMiniDial = [&](ImVec2 c, float val, const ImColor& arcCol, const char* label, bool boostStyle) {
+        dl->AddCircleFilled(c, mr * 1.06f, ImColor(8, 10, 14, 145), 28);
+
+        if (boostStyle)
+        {
+            for (int i = 0; i <= 10; ++i)
+            {
+                float a = aStart + ((float)i / 10.0f) * aSweep;
+                ImVec2 p0(c.x + cosf(a) * mr * 0.76f, c.y + sinf(a) * mr * 0.76f);
+                ImVec2 p1(c.x + cosf(a) * mr * 0.94f, c.y + sinf(a) * mr * 0.94f);
+                ImColor tc = (i <= 1 || i >= 9) ? redline : amber;
+                dl->AddLine(p0, p1, tc, std::max(1.0f, 1.8f * k));
+            }
+        }
+        else
+        {
+            dl->PathClear();
+            dl->PathArcTo(c, mr * 0.84f, aStart, aEnd, 24);
+            dl->PathStroke(ImColor(arcCol.Value.x, arcCol.Value.y, arcCol.Value.z, 0.25f), 0, std::max(2.0f, 3.8f * k));
+
+            float fillEnd = aStart + clampf(val, 0.0f, 1.0f) * aSweep;
+            dl->PathClear();
+            dl->PathArcTo(c, mr * 0.84f, aStart, fillEnd, 24);
+            dl->PathStroke(arcCol, 0, std::max(2.0f, 3.8f * k));
+        }
+
+        float na = aStart + clampf(val, 0.0f, 1.0f) * aSweep;
+        drawGlowingNeedle(dl, c, na, mr * 0.10f, mr * 0.76f, std::max(1.0f, 1.6f * k));
+        dl->AddCircle(c, mr * 0.13f, ImColor(255, 50, 25, 190), 16, std::max(1.0f, 1.2f * k));
+        dl->AddCircleFilled(c, mr * 0.09f, ImColor(12, 12, 16, 255), 14);
+
+        if (label && label[0])
+            drawCenteredText(dl, ImVec2(c.x, c.y + mr * 0.78f), ImColor(245, 245, 245, 230), label, 0.0f);
+    };
+
+    // 1. BOOST (theo chân ga + tốc độ)
+    drawMiniDial(ImVec2(mx, myTop), m_smoothBoost, amber, "BOOST", true);
+
+    // 2. N2O (xanh lá — sẵn sàng nối nitro server)
+    drawMiniDial(ImVec2(mx, myMid), 0.75f, ImColor(185, 230, 45, 240), "N2O", false);
+
+    // 3. Độ bền máy (cam -> đỏ khi hư hỏng nặng; sau có thể nối thêm xăng server)
+    ImColor hpCol = (m_smoothHealth > 0.35f) ? ImColor(255, 165, 65, 245) : ImColor(255, 65, 40, 250);
+    drawMiniDial(ImVec2(mx, myBot), m_smoothHealth, hpCol, "ENG", false);
 }
 
 void CustomHUD::draw(ImGuiRenderer* renderer)
@@ -281,155 +470,27 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
         return;
 
-    CPlayerPool* pPool = pNetGame->GetPlayerPool();
-    CPlayerPed* pPed = pGame->FindPlayerPed();
-    if (!pPool || !pPed) return;
-
     loadTextures();
 
     float sx = pUI->ScaleX(1.0f);
     float sy = pUI->ScaleY(1.0f);
     float sc = std::min(sx, sy);
 
-    const ImColor colAccent(230, 30, 77, 255);    // Đỏ crimson #E61E4D
-    const ImColor colLabel(185, 185, 195, 225);   // Xám sáng
-    const ImColor colValue(255, 255, 255, 255);   // Trắng rõ
-    const ImColor colDivider(255, 255, 255, 160); // Vạch dọc ngăn súng & đạn
-
-    float fsLabel = 19.0f * sc;
-    float fsValue = 28.0f * sc;
-    float fsAmmoBig = 36.0f * sc;
-    float iconSz = 16.0f * sc;
-    float gap = 42.0f * sc;
     float marginRight = 36.0f * sc;
     float marginTop = 28.0f * sc;
     float logoSz = 112.0f * sc;
 
-    auto textW = [](const std::string& t, float fs) -> float {
-        ImVec2 sz = ImGui::CalcTextSize(t.c_str());
-        float base = ImGui::GetFontSize();
-        return base > 0.0f ? sz.x * (fs / base) : sz.x;
-    };
-
-    int localId = pPool->GetLocalPlayerID();
-    int ping = pPool->GetLocalPlayerPing();
-    int money = pGame->GetLocalMoney();
-
-    int onlineCount = 1;
-    for (int i = 0; i < MAX_PLAYERS; ++i)
-    {
-        if (i != localId && pPool->GetSlotState(i))
-            onlineCount++;
-    }
-
-    uint8_t wepId = pPed->GetCurrentWeapon();
-    uint32_t clipAmmo = 0;
-    uint32_t reserveAmmo = 0;
-    CWeapon* pSlot = pPed->GetCurrentWeaponSlot();
-    if (pSlot && wepId > 1)
-    {
-        clipAmmo = pSlot->dwAmmoInClip;
-        reserveAmmo = (pSlot->dwAmmo > pSlot->dwAmmoInClip) ? (pSlot->dwAmmo - pSlot->dwAmmoInClip) : 0;
-    }
-
-    char bufId[16], bufPlayers[24], bufPing[24], bufClip[16], bufReserve[16];
-    snprintf(bufId, sizeof(bufId), "%d", localId);
-    snprintf(bufPlayers, sizeof(bufPlayers), "%d/%d", onlineCount, m_maxPlayers);
-    snprintf(bufPing, sizeof(bufPing), "%dms", ping);
-    snprintf(bufClip, sizeof(bufClip), "%u", clipAmmo);
-    snprintf(bufReserve, sizeof(bufReserve), "%u", reserveAmmo);
-
-    std::string strMoney = formatMoney(money);
-    std::string strBank = formatMoney(m_bank);
-
     float rightEdge = pUI->displaySize().x - marginRight;
     float logoX = rightEdge - logoSz;
     float logoY = marginTop;
-    float textRight = logoX - 24.0f * sc;
 
-    // Vẽ Logo server (ưu tiên từ assets/serverlogo.png, fallback samp.txd, cuối cùng là vector tạm)
+    // Chỉ vẽ Logo ViceRP góc trên-phải (thống kê RP để bên server code)
     if (m_logoRaster)
         renderer->drawImage(ImVec2(logoX, logoY), ImVec2(logoX + logoSz, logoY + logoSz), (ImTextureID)m_logoRaster);
     else if (m_logoTex && m_logoTex->raster)
         renderer->drawImage(ImVec2(logoX, logoY), ImVec2(logoX + logoSz, logoY + logoSz), (ImTextureID)m_logoTex->raster);
-    else
-        drawFallbackLogo(renderer, ImVec2(logoX, logoY), logoSz);
 
-    auto drawStat = [&](float colRight, float y, const char* label, const std::string& val, int iconType)
-    {
-        float lw = textW(label, fsLabel);
-        float vw = textW(val, fsValue);
-        float labelX = colRight - iconSz - 6.0f * sc - lw;
-        float iconX = colRight - iconSz;
-
-        renderer->drawText(ImVec2(labelX, y), colLabel, label, true, fsLabel);
-        ImVec2 ip(iconX, y + 1.0f * sc);
-        if (iconType == 0) drawIconUser(renderer, ip, iconSz, colAccent);
-        else if (iconType == 1) drawIconCard(renderer, ip, iconSz, colAccent);
-        else if (iconType == 2) drawIconWallet(renderer, ip, iconSz, colAccent);
-        else if (iconType == 3) drawIconSignal(renderer, ip, iconSz, colAccent);
-
-        renderer->drawText(ImVec2(colRight - vw, y + fsLabel + 2.0f * sc), colValue, val, true, fsValue);
-
-        return std::max(lw + iconSz + 6.0f * sc, vw);
-    };
-
-    // --- HÀNG 1: ID | BANK | MONEY ---
-    float row1Y = marginTop;
-    float curX = textRight;
-    float wMoney = drawStat(curX, row1Y, "MONEY", strMoney, 2); curX -= wMoney + gap;
-    float wBank  = drawStat(curX, row1Y, "BANK",  strBank,  1); curX -= wBank + gap;
-    drawStat(curX, row1Y, "ID", bufId, 0);
-
-    // --- HÀNG 2: JOB | PLAYERS | PING ---
-    float row2Y = row1Y + fsLabel + fsValue + 16.0f * sc;
-    curX = textRight;
-    float wPing    = drawStat(curX, row2Y, "PING",    bufPing,    3); curX -= wPing + gap;
-    float wPlayers = drawStat(curX, row2Y, "PLAYERS", bufPlayers, 0); curX -= wPlayers + gap;
-    drawStat(curX, row2Y, "JOB", m_job, 0);
-
-    // --- HÀNG 3: Ảnh súng | vạch | Đạn dự trữ / Đạn băng ---
-    float row3Y = logoY + logoSz + 18.0f * sc;
-    if (wepId > 1)
-    {
-        float resW = textW(bufReserve, fsLabel) + iconSz + 5.0f * sc;
-        float clipW = textW(bufClip, fsAmmoBig);
-        float ammoBlockW = std::max(resW, clipW);
-
-        renderer->drawText(ImVec2(rightEdge - iconSz - 5.0f * sc - textW(bufReserve, fsLabel), row3Y),
-                           colLabel, bufReserve, true, fsLabel);
-        drawIconAmmo(renderer, ImVec2(rightEdge - iconSz, row3Y + 1.0f * sc), iconSz, colAccent);
-
-        renderer->drawText(ImVec2(rightEdge - clipW, row3Y + fsLabel + 1.0f * sc),
-                           colValue, bufClip, true, fsAmmoBig);
-
-        float divX = rightEdge - ammoBlockW - 14.0f * sc;
-        renderer->drawLine(ImVec2(divX, row3Y + 2.0f * sc),
-                           ImVec2(divX, row3Y + fsLabel + fsAmmoBig + 2.0f * sc), colDivider, 2.0f * sc);
-
-        float gunH = 54.0f * sc;
-        float gunW = 148.0f * sc;
-        float gunX = divX - 16.0f * sc - gunW;
-        float gunY = row3Y + ((fsLabel + fsAmmoBig) - gunH) * 0.5f;
-
-        if (wepId < 47 && m_weaponTex[wepId] && m_weaponTex[wepId]->raster)
-            renderer->drawImage(ImVec2(gunX, gunY), ImVec2(gunX + gunW, gunY + gunH), (ImTextureID)m_weaponTex[wepId]->raster);
-        else
-        {
-            const char* wName = getWeaponName(wepId);
-            float nw = textW(wName, fsValue);
-            renderer->drawText(ImVec2(divX - 16.0f * sc - nw, row3Y + fsLabel), colValue, wName, true, fsValue);
-        }
-    }
-    else
-    {
-        float gunH = 50.0f * sc;
-        float gunW = 50.0f * sc;
-        if (wepId < 47 && m_weaponTex[wepId] && m_weaponTex[wepId]->raster)
-            renderer->drawImage(ImVec2(rightEdge - gunW, row3Y), ImVec2(rightEdge, row3Y + gunH), (ImTextureID)m_weaponTex[wepId]->raster);
-    }
-
-    // --- KHUNG VIỀN MINIMAP CHỮ NHẬT GTA 5 (khớp GetMiniRadarRect trong hooks.cpp) ---
+    // Khung viền minimap chữ nhật GTA 5 góc dưới-trái + nút tròn nhỏ mờ mở map
     if (renderer->m_drawList)
     {
         ImVec2 ds = pUI->displaySize();
@@ -450,5 +511,38 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         renderer->m_drawList->AddRect(
             pMin, pMax,
             ImColor(255, 255, 255, 215), rounding, 0, 1.5f * sc);
+
+        // Nút tròn nhỏ mờ (glassmorphic) góc dưới-trái bên trong khung minimap để mở map lớn
+        float br = rh * 0.17f;
+        float bx = rx + br + rw * 0.045f;
+        float by = ry + rh - br - rh * 0.075f;
+
+        renderer->m_drawList->AddCircleFilled(ImVec2(bx, by), br, ImColor(12, 16, 24, 105), 28);
+        renderer->m_drawList->AddCircle(ImVec2(bx, by), br, ImColor(255, 255, 255, 130), 28, 1.2f * sc);
+
+        float s = br * 0.42f;
+        ImColor icoCol(255, 255, 255, 185);
+        ImVec2 p0(bx - s,         by - s * 0.65f);
+        ImVec2 p1(bx - s * 0.33f, by - s * 0.90f);
+        ImVec2 p2(bx + s * 0.33f, by - s * 0.65f);
+        ImVec2 p3(bx + s,         by - s * 0.90f);
+        ImVec2 p4(bx + s,         by + s * 0.65f);
+        ImVec2 p5(bx + s * 0.33f, by + s * 0.90f);
+        ImVec2 p6(bx - s * 0.33f, by + s * 0.65f);
+        ImVec2 p7(bx - s,         by + s * 0.90f);
+
+        renderer->m_drawList->AddLine(p0, p1, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p1, p2, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p2, p3, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p3, p4, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p4, p5, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p5, p6, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p6, p7, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p7, p0, icoCol, 1.15f * sc);
+        renderer->m_drawList->AddLine(p1, p6, icoCol, 1.0f * sc);
+        renderer->m_drawList->AddLine(p2, p5, icoCol, 1.0f * sc);
     }
+
+    // Đồng hồ tốc độ NFS (chỉ hiện khi động cơ xe đang nổ)
+    drawSpeedometer(renderer, sc);
 }
