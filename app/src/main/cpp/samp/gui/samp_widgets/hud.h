@@ -2,6 +2,7 @@
 
 #include <string>
 #include <cstdint>
+#include "../imguirenderer.h"
 #include "../widget.h"
 
 struct RwTexture;
