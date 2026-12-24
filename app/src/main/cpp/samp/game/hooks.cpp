@@ -456,9 +456,6 @@ uint32_t CHudColours__GetIntColour(uintptr* thiz, uint8 colour_id)
 void (*AND_TouchEvent)(int type, int num, int posX, int posY);
 void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 {
-	// imgui
-	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
-
 	if (pGame->IsGamePaused())
 		return AND_TouchEvent(type, num, posX, posY);
 
@@ -479,25 +476,37 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 				break;
 		}
 
-        if (pUI->keyboard()->visible() || pUI->dialog()->visible()) {
-            AND_TouchEvent(1, 0, 0, 0);
-            return;
-        }
-        else
-        {
-            if (pNetGame && pNetGame->GetTextDrawPool())
-            {
-                if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {
-                    return AND_TouchEvent(1, 0, 0, 0);
-                }
-            }
-        }
+		if (pUI->keyboard()->visible() || pUI->dialog()->visible()) {
+			AND_TouchEvent(1, 0, 0, 0);
+			AND_TouchEvent(1, 1, 0, 0);
+			AND_TouchEvent(1, 2, 0, 0);
+			return;
+		}
+		else
+		{
+			if (pNetGame && pNetGame->GetTextDrawPool())
+			{
+				if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {
+					AND_TouchEvent(1, 0, 0, 0);
+					AND_TouchEvent(1, 1, 0, 0);
+					AND_TouchEvent(1, 2, 0, 0);
+					return;
+				}
+			}
+		}
 	}
 
 	if (pGame->IsGameInputEnabled())
+	{
+		FLog("TOUCH: type=%d num=%d x=%d y=%d", type, num, posX, posY);
 		AND_TouchEvent(type, num, posX, posY);
+	}
 	else
+	{
 		AND_TouchEvent(1, 0, 0, 0);
+		AND_TouchEvent(1, 1, 0, 0);
+		AND_TouchEvent(1, 2, 0, 0);
+	}
 }
 
 /* =============================================================================== */
