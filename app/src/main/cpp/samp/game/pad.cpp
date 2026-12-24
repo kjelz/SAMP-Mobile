@@ -68,8 +68,10 @@ uint32_t CPad__GetSprint_hook(uintptr_t thiz, uint32_t unk)
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_SPRINT] = CPad__GetSprint(thiz, unk);
-		return LocalPlayerKeys.bKeys[ePadKeys::KEY_SPRINT];
+		uint32_t ret = CPad__GetSprint(thiz, unk);
+		if (ret) FLog("PAD: GetSprint=%u", ret);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_SPRINT] = ret;
+		return ret;
 	}
 }
 
@@ -183,12 +185,6 @@ uint32_t CPad__DuckJustDown_hook(uintptr_t thiz, int unk)
 uint32_t(*CPad__MeleeAttackJustDown)(uintptr_t thiz);
 uint32_t CPad__MeleeAttackJustDown_hook(uintptr_t thiz)
 {
-	/*
-		0 - �� ����
-		1 - ������� ���� (���)
-		2 - ������� ���� (��� + F)
-	*/
-
 	if (CWorld::PlayerInFocus)
 	{
 		if (RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_HANDBRAKE] &&
@@ -200,18 +196,8 @@ uint32_t CPad__MeleeAttackJustDown_hook(uintptr_t thiz)
 	else
 	{
 		uint32_t dwResult = CPad__MeleeAttackJustDown(thiz);
-		//LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = true;
-
-		//if(dwResult == 2) 
-		//{
-		//	LocalPlayerKeys.bKeys[ePadKeys::KEY_SECONDARY_ATTACK] = true;
-		//}
-		//else if(dwResult == 1)
-		//{
+		if (dwResult) FLog("PAD: MeleeAttackJustDown=%u", dwResult);
 		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = dwResult;
-		//	LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
-		//}
-
 		return dwResult;
 	}
 }
