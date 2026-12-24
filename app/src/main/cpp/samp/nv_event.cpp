@@ -38,6 +38,7 @@ extern "C"
 		static jclass KeyCode_class = env->FindClass("android/view/MotionEvent");
 		static jfieldID ACTION_DOWN_id = env->GetStaticFieldID(KeyCode_class, "ACTION_DOWN", "I");
 		static jfieldID ACTION_UP_id = env->GetStaticFieldID(KeyCode_class, "ACTION_UP", "I");
+		static jfieldID ACTION_MOVE_id = env->GetStaticFieldID(KeyCode_class, "ACTION_MOVE", "I");
 
 		static jfieldID ACTION_POINTER_DOWN_id = env->GetStaticFieldID(KeyCode_class, "ACTION_POINTER_DOWN", "I");
 		static jfieldID ACTION_POINTER_UP_id = env->GetStaticFieldID(KeyCode_class, "ACTION_POINTER_UP", "I");
@@ -48,6 +49,7 @@ extern "C"
 		static jfieldID ACTION_MASK_id = env->GetStaticFieldID(KeyCode_class, "ACTION_MASK", "I");
 		static int ACTION_DOWN = env->GetStaticIntField(KeyCode_class, ACTION_DOWN_id);
 		static int ACTION_UP = env->GetStaticIntField(KeyCode_class, ACTION_UP_id);
+		static int ACTION_MOVE = env->GetStaticIntField(KeyCode_class, ACTION_MOVE_id);
 
 		static int ACTION_POINTER_DOWN = env->GetStaticIntField(KeyCode_class, ACTION_POINTER_DOWN_id);
 		static int ACTION_POINTER_UP = env->GetStaticIntField(KeyCode_class, ACTION_POINTER_UP_id);
@@ -57,8 +59,23 @@ extern "C"
 		static int ACTION_POINTER_INDEX_SHIFT = env->GetStaticIntField(KeyCode_class, ACTION_POINTER_INDEX_SHIFT_id);
 		static int ACTION_MASK = env->GetStaticIntField(KeyCode_class, ACTION_MASK_id);
 
+		if (pointer < 0 || pointer > 2)
 		{
-			NVEvent ev;
+			return JNI_TRUE;
+		}
+
+		if (action != ACTION_DOWN &&
+			action != ACTION_UP &&
+			action != ACTION_MOVE &&
+			action != ACTION_POINTER_DOWN &&
+			action != ACTION_POINTER_UP &&
+			action != ACTION_CANCEL)
+		{
+			return JNI_TRUE;
+		}
+
+		{
+			NVEvent ev{};
 
 			ev.m_type = NV_EVENT_MULTITOUCH;
 

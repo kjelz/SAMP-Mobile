@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------------------
 // File:            libs\src\com\nvidia\devtech\NvEventQueueActivity.java
-// Samples Version: Android NVIDIA samples 2 
+// Samples Version: Android NVIDIA samples 2
 // Email:           tegradev@nvidia.com
 // Forum:           http://developer.nvidia.com/tegra/forums/tegra-forums/android-development
 //
@@ -40,6 +40,7 @@ import android.os.Handler;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
@@ -92,8 +93,8 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 	protected boolean supportPauseResume = true;
 
     //accelerometer related
-  //  protected boolean wantsAccelerometer = false;
- //   protected SensorManager mSensorManager = null;
+    //protected boolean wantsAccelerometer = false;
+    //protected SensorManager mSensorManager = null;
     protected ClipboardManager mClipboardManager = null;
     protected int mSensorDelay = SensorManager.SENSOR_DELAY_GAME; //other options: SensorManager.SENSOR_DELAY_FASTEST, SensorManager.SENSOR_DELAY_NORMAL and SensorManager.SENSOR_DELAY_UI
 	protected Display display = null;
@@ -132,8 +133,8 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     //private HeightProvider mHeightProvider = null;
 
     /* *
-     * Helper function to select fixed window size.
-     * */ 
+- Helper function to select fixed window size.
+- */
     public void setFixedSize(int fw, int fh)
     {
     	fixedWidth = fw;
@@ -162,8 +163,6 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
         // For "lean back" mode, remove SYSTEM_UI_FLAG_IMMERSIVE.
         // Or for "sticky immersive," replace it with SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
-
-
         View decorView = getWindow().getDecorView();
         decorView.setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE
@@ -180,28 +179,48 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 
     @Override
     public boolean onTouch(View view, MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action != MotionEvent.ACTION_DOWN &&
+            action != MotionEvent.ACTION_UP &&
+            action != MotionEvent.ACTION_MOVE &&
+            action != MotionEvent.ACTION_CANCEL &&
+            action != MotionEvent.ACTION_POINTER_DOWN &&
+            action != MotionEvent.ACTION_POINTER_UP) {
+            return true;
+        }
+
+        int pointerId = event.getPointerId(event.getActionIndex());
+        if (pointerId < 0 || pointerId > 2) {
+            return true;
+        }
+
         int x1 = 0, y1 = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0;
-        // marshal up the data.
         int numEvents = event.getPointerCount();
         for (int i = 0; i < numEvents; i++) {
-            // only use pointers 0 and 1, 2, 3
-            int pointerId = event.getPointerId(i);
-            if (pointerId == 0) {
+            // only use pointers 0, 1, 2
+            int id = event.getPointerId(i);
+            if (id == 0) {
                 x1 = (int) event.getX(i);
                 y1 = (int) event.getY(i);
-            } else if (pointerId == 1) {
+            } else if (id == 1) {
                 x2 = (int) event.getX(i);
                 y2 = (int) event.getY(i);
-            } else if (pointerId == 2) {
+            } else if (id == 2) {
                 x3 = (int) event.getX(i);
                 y3 = (int) event.getY(i);
             }
         }
 
-        int pointerId = event.getPointerId(event.getActionIndex());
-        int action = event.getActionMasked();
         customMultiTouchEvent(action, pointerId, x1, y1, x2, y2, x3, y3);
         return true;
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if ((event.getSource() & InputDevice.SOURCE_MOUSE) != 0) {
+            return true;
+        }
+        return super.onGenericMotionEvent(event);
     }
 
     public native void togglePlayer(int toggle);
@@ -209,7 +228,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     public native void onEventBackPressed();
 
     /**
-     * Helper class used to pass raw data around.
+- Helper class used to pass raw data around.
      */
     public class RawData
     {
@@ -219,7 +238,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
         public int length;
     }
     /**
-     * Helper class used to pass a raw texture around.
+- Helper class used to pass a raw texture around.
      */
     public class RawTexture extends RawData
     {
@@ -230,17 +249,17 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Helper function to load a file into a {@link RawData} object.
-     * It'll first try loading the file from "/data/" and if the file doesn't
-     * exist there, it'll try loading it from the assets directory inside the
-     * .APK file. This is to allow the files inside the apk to be overridden
-     * or not be part of the .APK at all during the development phase of the
-     * application, decreasing the size needed to be transmitted to the device
-     * between changes to the code.
-     * 
-     * @param filename The file to load.
-     * @return The RawData object representing the file's fully loaded data,
-     * or null if loading failed. 
+- Helper function to load a file into a {@link RawData} object.
+- It'll first try loading the file from "/data/" and if the file doesn't
+- exist there, it'll try loading it from the assets directory inside the
+- .APK file. This is to allow the files inside the apk to be overridden
+- or not be part of the .APK at all during the development phase of the
+- application, decreasing the size needed to be transmitted to the device
+- between changes to the code.
+-
+- @param filename The file to load.
+- @return The RawData object representing the file's fully loaded data,
+- or null if loading failed.
      */
     public RawData loadFile(String filename)
     {
@@ -255,7 +274,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
             {
                 try
                 {
-                    is = getAssets().open(filename); 
+                    is = getAssets().open(filename);
                 }
                 catch (Exception e2)
                 {
@@ -280,20 +299,20 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Helper function to load a texture file into a {@link RawTexture} object.
-     * It'll first try loading the texture from "/data/" and if the file doesn't
-     * exist there, it'll try loading it from the assets directory inside the
-     * .APK file. This is to allow the files inside the apk to be overridden
-     * or not be part of the .APK at all during the development phase of the
-     * application, decreasing the size needed to be transmitted to the device
-     * between changes to the code.
-     * 
-     * The texture data will be flipped and bit-twiddled to fit being loaded directly
-     * into OpenGL ES via the glTexImage2D call.
-     * 
-     * @param filename The file to load.
-     * @return The RawTexture object representing the texture's fully loaded data,
-     * or null if loading failed. 
+- Helper function to load a texture file into a {@link RawTexture} object.
+- It'll first try loading the texture from "/data/" and if the file doesn't
+- exist there, it'll try loading it from the assets directory inside the
+- .APK file. This is to allow the files inside the apk to be overridden
+- or not be part of the .APK at all during the development phase of the
+- application, decreasing the size needed to be transmitted to the device
+- between changes to the code.
+-
+- The texture data will be flipped and bit-twiddled to fit being loaded directly
+- into OpenGL ES via the glTexImage2D call.
+-
+- @param filename The file to load.
+- @return The RawTexture object representing the texture's fully loaded data,
+- or null if loading failed.
      */
     public RawTexture loadTexture(String filename)
     {
@@ -308,22 +327,22 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
             {
                 try
                 {
-                    is = getAssets().open(filename); 
+                    is = getAssets().open(filename);
                 }
                 catch (Exception e2)
                 {
                 }
             }
-            
+
             Bitmap bmp = BitmapFactory.decodeStream(is);
             ret.width = bmp.getWidth();
             ret.height = bmp.getHeight();
             int[] pixels = new int[bmp.getWidth() * bmp.getHeight()];
             bmp.getPixels(pixels, 0, bmp.getWidth(), 0, 0, bmp.getWidth(), bmp.getHeight());
-    
+
             // Flip texture
             int[] tmp = new int[bmp.getWidth()];
-            final int w = bmp.getWidth(); 
+            final int w = bmp.getWidth();
             final int h = bmp.getHeight();
             for (int i = 0; i < h>>1; i++)
             {
@@ -331,7 +350,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
                 System.arraycopy(pixels, (h-1-i)*w, pixels, i*w, w);
                 System.arraycopy(tmp, 0, pixels, (h-1-i)*w, w);
             }
-    
+
             // Convert from ARGB -> RGBA and put into the byte array
             ret.length = pixels.length * 4;
             ret.data = new byte[ret.length];
@@ -355,24 +374,24 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
         }
         return ret;
     }
-    
+
     /**
-     * Function called when app requests accelerometer events.
-     * Applications need/should NOT overide this function - it will provide
-     * accelerometer events into the event queue that is accessible
-     * via the calls in nv_event.h
-     * 
-     * @param values0: values[0] passed to onSensorChanged(). For accelerometer: Acceleration minus Gx on the x-axis.
-     * @param values1: values[1] passed to onSensorChanged(). For accelerometer: Acceleration minus Gy on the y-axis.
-     * @param values2: values[2] passed to onSensorChanged(). For accelerometer: Acceleration minus Gz on the z-axis.
-     * @return True if the event was handled.
+- Function called when app requests accelerometer events.
+- Applications need/should NOT overide this function - it will provide
+- accelerometer events into the event queue that is accessible
+- via the calls in nv_event.h
+-
+- @param values0: values[0] passed to onSensorChanged(). For accelerometer: Acceleration minus Gx on the x-axis.
+- @param values1: values[1] passed to onSensorChanged(). For accelerometer: Acceleration minus Gy on the y-axis.
+- @param values2: values[2] passed to onSensorChanged(). For accelerometer: Acceleration minus Gz on the z-axis.
+- @return True if the event was handled.
      */
     public native boolean accelerometerEvent(float values0, float values1, float values2);
-    
+
     /**
-     * The following indented function implementations are defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- The following indented function implementations are defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
 		public native void cleanup();
 		public native boolean init(boolean z);
@@ -390,7 +409,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 		public native void pauseEvent();
 		public native void resumeEvent();
 		public native boolean touchEvent(int action, int x, int y, MotionEvent event);
-		public native boolean multiTouchEvent(int action, int count, 
+		public native boolean multiTouchEvent(int action, int count,
 			int x0, int y0, int x1, int y1, MotionEvent event);
 		public native boolean keyEvent(int action, int keycode, int unicodeChar, int metaState, KeyEvent event);
 
@@ -399,15 +418,15 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     public native boolean customMultiTouchEvent(int action, int count, int x1, int y1, int x2, int y2,
                                                 int x3, int y3);
 	/**
-	 * END indented block, see in comment at top of block
+- END indented block, see in comment at top of block
 	 */
 
     /**
-     * Declaration for function defined in nv_time/nv_time.cpp
-     * It initializes and returns time through Nvidia's egl extension for time.
-     * It is useful while debugging the demo using PerfHUD.
-     * 
-     * @see: nv_time/nv_time.cpp for implementation details.
+- Declaration for function defined in nv_time/nv_time.cpp
+- It initializes and returns time through Nvidia's egl extension for time.
+- It is useful while debugging the demo using PerfHUD.
+-
+- @see: nv_time/nv_time.cpp for implementation details.
      */
     public native void nvAcquireTimeExtension();
     public native long nvGetSystemTime();
@@ -469,9 +488,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     @Override
     public void onResume() {
@@ -485,28 +504,28 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     @Override
     public void onRestart() {
         super.onRestart();
     }
-    
+
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     public void onPause() {
         super.onPause();
     }
-    
+
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
 	@Override
     public void onStop() {
@@ -515,14 +534,14 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application should *probably* not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application should *probably* not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
 	 *
-	 * NOTE: An application may need to override this if the app has an
-	 *       in-process instance of the Service class and the native side wants to
-	 *       keep running. The app would want to execute the content of the
-	 *       if(supportPauseResume) clause when it is time to exit.
+- NOTE: An application may need to override this if the app has an
+-       in-process instance of the Service class and the native side wants to
+-       keep running. The app would want to execute the content of the
+-       if(supportPauseResume) clause when it is time to exit.
      */
     @Override
     public void onDestroy() {
@@ -537,9 +556,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
 
     public void mSleep(long milis) {
@@ -554,9 +573,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 	}
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
 	public void onSensorChanged(SensorEvent event) {
 		// Auto-generated method stub
@@ -585,11 +604,11 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 //            accelerometerEvent(roll, pitch, event.values[2]);
 //        }
 	}
-    
+
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     @Override
     public boolean onTouchEvent(MotionEvent event)
@@ -598,9 +617,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event)
@@ -621,11 +640,11 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
         }
         return ret;
     }
- 
+
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event)
@@ -690,11 +709,11 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
         System.out.println("initEGLAndGLES2 failed, core EGL init failure");
         return false;
     }
-		
+
     /**
-     * Implementation function: defined in libnvevent.a
-     * The application does not and should not overide this; nv_event handles this internally
-     * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
      */
 
     public SurfaceView GetSurfaceView()
@@ -763,9 +782,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
             }
 
             /**
-             * Implementation function: defined in libnvevent.a
-             * The application does not and should not overide this; nv_event handles this internally
-             * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
              */
             // @Override
             public void surfaceChanged(SurfaceHolder holder, int format,
@@ -778,9 +797,9 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
             }
 
             /**
-             * Implementation function: defined in libnvevent.a
-             * The application does not and should not overide this; nv_event handles this internally
-             * And remaps as needed into the native calls exposed by nv_event.h
+- Implementation function: defined in libnvevent.a
+- The application does not and should not overide this; nv_event handles this internally
+- And remaps as needed into the native calls exposed by nv_event.h
              */
             // @Override
             public void surfaceDestroyed(SurfaceHolder holder)
@@ -828,10 +847,10 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     protected int[] contextAttrs = null;
 
     /**
-     * Called to initialize EGL. This function should not be called by the inheriting
-     * activity, but can be overridden if needed.
-     * 
-     * @return True if successful
+- Called to initialize EGL. This function should not be called by the inheriting
+- activity, but can be overridden if needed.
+-
+- @return True if successful
      */
     public boolean initEGL(int esVersion, int depthBits) {
         int i;
@@ -961,11 +980,11 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Called to create the EGLSurface to be used for rendering. This function should not be called by the inheriting
-     * activity, but can be overridden if needed.
-     * 
-     * @param surface The SurfaceHolder that holds the surface that we are going to render to.
-     * @return True if successful
+- Called to create the EGLSurface to be used for rendering. This function should not be called by the inheriting
+- activity, but can be overridden if needed.
+-
+- @param surface The SurfaceHolder that holds the surface that we are going to render to.
+- @return True if successful
      */
     public boolean createEGLSurface(SurfaceHolder surfaceHolder) {
         this.eglSurface = this.egl.eglCreateWindowSurface(this.eglDisplay, this.eglConfig, surfaceHolder, (int[]) null);
@@ -986,8 +1005,8 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Destroys the EGLSurface used for rendering. This function should not be called by the inheriting
-     * activity, but can be overridden if needed.
+- Destroys the EGLSurface used for rendering. This function should not be called by the inheriting
+- activity, but can be overridden if needed.
      */
     protected void destroyEGLSurface()
     {
@@ -1000,8 +1019,8 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Called to clean up egl. This function should not be called by the inheriting
-     * activity, but can be overridden if needed.
+- Called to clean up egl. This function should not be called by the inheriting
+- activity, but can be overridden if needed.
      */
     protected void cleanupEGL()
     {
@@ -1027,10 +1046,10 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
     }
 
     /**
-     * Implementation function: 
-     * The application does not and should not overide or call this directly
-     * Instead, the application should call NVEventEGLSwapBuffers(),
-     * which is declared in nv_event.h
+- Implementation function:
+- The application does not and should not overide or call this directly
+- Instead, the application should call NVEventEGLSwapBuffers(),
+- which is declared in nv_event.h
      */
 
     public boolean swapBuffers()
@@ -1056,37 +1075,37 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 		//stopTime = nvGetSystemTime();
 		//String s = String.format("%d ms in eglSwapBuffers", (int)(stopTime - startTime));
 		//Log.v("EventAccelerometer", s);
-	    
+
 	    return true;
-    }    
+    }
 
 	public boolean getSupportPauseResume()
 	{
 		return supportPauseResume;
 	}
-    
+
     public int getSurfaceWidth()
     {
-    	return surfaceWidth;        
+    	return surfaceWidth;
     }
-    
+
     public int getSurfaceHeight()
     {
-    	return surfaceHeight;           
+    	return surfaceHeight;
     }
-   
+
     /**
-     * Implementation function: 
-     * The application does not and should not overide or call this directly
-     * Instead, the application should call NVEventEGLMakeCurrent(),
-     * which is declared in nv_event.h
+- Implementation function:
+- The application does not and should not overide or call this directly
+- Instead, the application should call NVEventEGLMakeCurrent(),
+- which is declared in nv_event.h
      */
 
     public void GetGLExtensions()
     {
         if (!HasGLExtensions && gl != null && this.cachedSurfaceHolder != null)
         {
-           // gl.glEnable(GL10.GL_CULL_FACE); // ? сглаживание
+           // gl.glEnable(GL10.GL_CULL_FACE); // smoothing
             glVendor = gl.glGetString(GL10.GL_VENDOR);
             glExtensions = gl.glGetString(GL10.GL_EXTENSIONS);
             glRenderer = gl.glGetString(GL10.GL_RENDERER);
@@ -1122,7 +1141,7 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
                 return false;
             }
         }
-	    
+
         // This must be called after we have bound an EGL context
         //nvAcquireTimeExtension();
         GetGLExtensions();
@@ -1135,10 +1154,10 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 	}
 
     /**
-     * Implementation function: 
-     * The application does not and should not overide or call this directly
-     * Instead, the application should call NVEventEGLUnmakeCurrent(),
-     * which is declared in nv_event.h
+- Implementation function:
+- The application does not and should not overide or call this directly
+- Instead, the application should call NVEventEGLUnmakeCurrent(),
+- which is declared in nv_event.h
      */
     public boolean unMakeCurrent()
     {
@@ -1147,18 +1166,18 @@ public abstract class NvEventQueueActivity extends AppCompatActivity implements 
 	        System.out.println("egl(Un)MakeCurrent err: " + egl.eglGetError());
 	        return false;
 	    }
-	    
+
 	    return true;
     }
 
     /**
-     * Called when the Activity is exiting and it is time to cleanup.
-     * Kept separate from the {@link #cleanup()} function so that subclasses
-     * in their simplest form do not need to call any of the parent class' functions. This to make
-     * it easier for pure C/C++ application so that these do not need to call java functions from C/C++
-     * code.
-     * 
-     * @see #cleanup()
+- Called when the Activity is exiting and it is time to cleanup.
+- Kept separate from the {@link #cleanup()} function so that subclasses
+- in their simplest form do not need to call any of the parent class' functions. This to make
+- it easier for pure C/C++ application so that these do not need to call java functions from C/C++
+- code.
+-
+- @see #cleanup()
      */
     protected void systemCleanup()
     {
