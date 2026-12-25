@@ -35,7 +35,32 @@ public class CefManager {
     private void ensureWebView() {
         if (mWebView != null) return;
 
-        mWebView = new WebView(mActivity);
+        mWebView = new WebView(mActivity) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (!mInteractive) return false;
+                return super.dispatchTouchEvent(ev);
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                if (!mInteractive) return false;
+                return super.onTouchEvent(event);
+            }
+
+            @Override
+            public boolean onGenericMotionEvent(MotionEvent event) {
+                if (!mInteractive) return false;
+                return super.onGenericMotionEvent(event);
+            }
+
+            @Override
+            public boolean onHoverEvent(MotionEvent event) {
+                if (!mInteractive) return false;
+                return super.onHoverEvent(event);
+            }
+        };
+
         mWebView.setBackgroundColor(Color.TRANSPARENT);
         mWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         mWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -58,12 +83,6 @@ public class CefManager {
                 mPageLoaded = true;
                 flushPendingJs();
             }
-        });
-
-        mWebView.setOnTouchListener((v, event) -> {
-            // Nếu là HUD chỉ hiển thị (interactive = false) -> cho chạm xuyên xuống game
-            if (!mInteractive) return false;
-            return false;
         });
 
         mWebView.addJavascriptInterface(new JsBridge(), "samp");
@@ -93,6 +112,7 @@ public class CefManager {
             mWebView.setFocusable(interactive);
             mWebView.setFocusableInTouchMode(interactive);
             mWebView.setClickable(interactive);
+            mWebView.setLongClickable(interactive);
             mWebView.setVisibility(View.VISIBLE);
             mWebView.bringToFront();
 
@@ -102,8 +122,16 @@ public class CefManager {
                 mCurrentUrl = targetUrl;
                 mWebView.loadUrl(targetUrl);
             }
+
             if (interactive) {
                 mWebView.requestFocus();
+            } else {
+                mWebView.clearFocus();
+                InputMethodManager imm = (InputMethodManager) mActivity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.hideSoftInputFromWindow(mWebView.getWindowToken(), 0);
+                }
+                mActivity.hideSystemUI();
             }
         });
     }
@@ -134,6 +162,7 @@ public class CefManager {
             mPendingJs.clear();
             mPageLoaded = false;
             mCurrentUrl = "";
+            mInteractive = false;
             mWebView.clearFocus();
             mWebView.loadUrl("about:blank");
             mWebView.setVisibility(View.GONE);
