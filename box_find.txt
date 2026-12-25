@@ -1,0 +1,40 @@
+=== AddRect / drawRect === 
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.cpp:16:void ImGuiRenderer::drawRect(const ImVec2& a, const ImVec2& b, const ImColor& color, bool fill, float thickness)
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.cpp:18:	fill ? m_drawList->AddRectFilled(a, b, color) :
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.cpp:19:		m_drawList->AddRect(a, b, color, 0.0f, 15, thickness);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.cpp:22:void ImGuiRenderer::drawRectFilledMulticolor(const ImVec2& a, const ImVec2& b,
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.cpp:26:	m_drawList->AddRectFilledMultiColor(a, b, col_upr_left, col_upr_right, col_bot_right, col_bot_left);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:510:	dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:518:	dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:527:	dl->AddRectFilledMultiColor(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:536:	dl->AddRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:561:		dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:605:	dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:612:	dl->AddRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:638:	dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp:704:			dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chattoggle.cpp:58:    renderer->m_drawList->AddRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\dialogs\dialog.cpp:128:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::dialogBackgroundColor(), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\dialogs\dialog.cpp:163:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::dialogTitleBackgroundColor(), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\dialogs\listwidget.cpp:100:	if (this->selected()) renderer->drawRect(absolutePosition(), absolutePosition() + size(), ImColor(0xF5, 0x91, 0x32)/*ImColor(0.7f, 0.1f, 0.1f)*/, true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\dialogs\tablistwidget.cpp:102:	if (this->selected()) renderer->drawRect(absolutePosition(), absolutePosition() + size(), ImColor(0x64, 0x95, 0xED)/*ImColor(0.7f, 0.1f, 0.1f)*/, true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\hud.cpp:396:    dl->AddRectFilled(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\hud.cpp:510:        renderer->m_drawList->AddRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\hud.cpp:515:        renderer->m_drawList->AddRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\keyboard.cpp:85:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::keyboardBackgroundColor(), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\keyboard.cpp:354:	if (focused()) renderer->drawRect(absolutePosition(), absolutePosition() + size(), ImColor(0xF5, 0x91, 0x32), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\keyboard.cpp:365:			renderer->drawRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\keyboard.cpp:379:			renderer->drawRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\keyboard.cpp:397:			renderer->drawRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\playertablist.cpp:163:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::dialogBackgroundColor(), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\splashscreen.cpp:41:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), ImColor(0.0f, 0.0f, 0.0f), true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widget.cpp:193:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), m_active ? ImColor(0, 255, 0) : m_focused ? ImColor(0, 0, 255) : ImColor(255, 0, 0), false);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\button.cpp:32:        renderer->drawRect(absolutePosition(), absolutePosition() + size(),
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\button.cpp:36:        renderer->drawRect(absolutePosition() + ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\button.cpp:75:        renderer->drawRect(absolutePosition(), absolutePosition() + size(),
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\button.cpp:79:        renderer->drawRect(absolutePosition() + ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\editbox.cpp:24:	renderer->drawRect(
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\progressbar.cpp:28:	renderer->drawRect(absolutePosition(), absolutePosition() + size(), m_colEmpty, true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\progressbar.cpp:37:		renderer->drawRect(absolutePosition(), absolutePosition() + size(), m_colFilled, true);
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\progressbar.cpp:41:		renderer->drawRectFilledMulticolor(absolutePosition(), absolutePosition() + size(),
+D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\progressbar.cpp:50:		renderer->drawRect(absolutePosition(), absolutePosition() + size(), ImColor(0.0f, 0.0f, 0.0f), false, UISettings::outlineSize());

@@ -25,7 +25,7 @@ namespace
 	constexpr int kRoundAll = 15; // ImDrawCornerFlags_All (Dear ImGui 1.7x)
 #endif
 
-	constexpr const char* kInputPlaceholder = "Nhập tin nhắn hoặc lệnh (/...)";
+	constexpr const char* kInputPlaceholder = "Nhap noi dung hoac (/...)";
 
 	ImU32 scaleAlpha(ImU32 col, float alphaScale)
 	{

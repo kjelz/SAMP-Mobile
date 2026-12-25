@@ -128,6 +128,8 @@ public:
 	void SendNextClass();
 
     void Packet_CustomRPC(Packet *p);
+    void Packet_Cef(Packet *pkt);
+    void SendCefEvent(const char* eventName, const char* payload);
 
 private:
 	void InitializePools();

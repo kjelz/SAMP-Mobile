@@ -1,6 +1,9 @@
 #include "jniutil.h"
 #include "game/game.h"
+#include "net/netgame.h"
+
 extern CGame *pGame;
+extern CNetGame *pNetGame;
 
 CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 {
@@ -20,6 +23,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     s_showLoadingScreen = env->GetMethodID(clas, "showLoadingScreen", "()V");
     s_hideLoadingScreen = env->GetMethodID(clas, "hideLoadingScreen", "()V");
+    s_dismissLoadingForLogin = env->GetMethodID(clas, "dismissLoadingForLogin", "()V");
 
     s_setPauseState = env->GetMethodID(clas, "setPauseState", "(Z)V");
     
@@ -32,6 +36,10 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     s_showEditObject = env->GetMethodID(clas, "showEditObject", "()V");
     s_hideEditObject = env->GetMethodID(clas, "hideEditObject", "()V");
+
+    s_cefOpen = env->GetMethodID(clas, "cefOpen", "(Ljava/lang/String;Z)V");
+    s_cefClose = env->GetMethodID(clas, "cefClose", "()V");
+    s_cefEvalJs = env->GetMethodID(clas, "cefEvalJs", "(Ljava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
 }
@@ -65,6 +73,15 @@ void CJavaWrapper::HideLoadingScreen()
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
     p->CallVoidMethod(activity, s_hideLoadingScreen);
+    EXCEPTION_CHECK(p);
+}
+
+void CJavaWrapper::DismissLoadingForLogin()
+{
+    JNIEnv* p = nullptr;
+    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!p || !s_dismissLoadingForLogin) return;
+    p->CallVoidMethod(activity, s_dismissLoadingForLogin);
     EXCEPTION_CHECK(p);
 }
 
@@ -190,4 +207,55 @@ void CJavaWrapper::HideEditObject() {
     }
 
     env->CallVoidMethod(this->activity, this->s_hideEditObject);
+}
+
+void CJavaWrapper::CefOpen(const char* url, bool interactive)
+{
+    JNIEnv* env = nullptr;
+    if (javaVM->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return;
+    if (!s_cefOpen || !url) return;
+
+    jstring jUrl = env->NewStringUTF(url);
+    env->CallVoidMethod(activity, s_cefOpen, jUrl, (jboolean)interactive);
+    env->DeleteLocalRef(jUrl);
+    EXCEPTION_CHECK(env);
+}
+
+void CJavaWrapper::CefClose()
+{
+    JNIEnv* env = nullptr;
+    if (javaVM->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return;
+    if (!s_cefClose) return;
+
+    env->CallVoidMethod(activity, s_cefClose);
+    EXCEPTION_CHECK(env);
+}
+
+void CJavaWrapper::CefEvalJs(const char* js)
+{
+    JNIEnv* env = nullptr;
+    if (javaVM->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) return;
+    if (!s_cefEvalJs || !js) return;
+
+    jstring jJs = env->NewStringUTF(js);
+    env->CallVoidMethod(activity, s_cefEvalJs, jJs);
+    env->DeleteLocalRef(jJs);
+    EXCEPTION_CHECK(env);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_samp_mobile_game_SAMP_nativeOnCefEvent(JNIEnv* env, jobject thiz, jstring jEvent, jstring jPayload)
+{
+    if (!pNetGame || !jEvent) return;
+
+    const char* ev = env->GetStringUTFChars(jEvent, nullptr);
+    const char* pl = jPayload ? env->GetStringUTFChars(jPayload, nullptr) : "";
+
+    if (ev)
+    {
+        pNetGame->SendCefEvent(ev, pl ? pl : "");
+    }
+
+    if (ev) env->ReleaseStringUTFChars(jEvent, ev);
+    if (jPayload && pl) env->ReleaseStringUTFChars(jPayload, pl);
 }

@@ -251,7 +251,7 @@ public class HomeFragment extends Fragment {
         // 1. Kiểm tra tên nhân vật
         String nick = mNicknameInput != null ? mNicknameInput.getText().toString().trim() : "";
         if (TextUtils.isEmpty(nick)) {
-            showAlert("Chưa nhập tên nhân vật", "Vui lòng nhập tên nhân vật (ví dụ: Nguyen_Nam) trước khi vào game.");
+            showAlert("Chưa nhập tên nhân vật", "Vui lòng nhập tên nhân vật (ví dụ: Dao_Xuan_Kien) trước khi vào game.");
             return;
         }
         if (!NICKNAME_PATTERN.matcher(nick).matches()) {

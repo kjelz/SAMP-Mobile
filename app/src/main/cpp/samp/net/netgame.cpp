@@ -4,6 +4,8 @@
 #include "../gui/gui.h"
 #include "../audiostream.h"
 
+#include <string>
+
 // voice
 #include "../voice_new/MicroIcon.h"
 #include "../voice_new/SpeakerList.h"
@@ -316,6 +318,10 @@ void CNetGame::UpdateNetwork()
                 break;
             }
 
+            case 220:
+                Packet_Cef(pkt);
+                break;
+
             case 251:
                 Packet_CustomRPC(pkt);
                 break;
@@ -328,6 +334,74 @@ void CNetGame::UpdateNetwork()
 
 		m_pRakClient->DeallocatePacket(pkt);
 	}
+}
+
+void CNetGame::Packet_Cef(Packet *pkt)
+{
+	if (!pkt || !pJavaWrapper) return;
+
+	RakNet::BitStream bs((unsigned char *)pkt->data, pkt->length, false);
+	bs.IgnoreBits(8); // skip packet id (220)
+
+	uint8_t action = 0;
+	if (!bs.Read(action)) return;
+
+	switch (action)
+	{
+		case 1: // Open URL (assets/cef/... hoặc https://...)
+		{
+			uint8_t interactive = 1;
+			uint16_t urlLen = 0;
+			if (!bs.Read(interactive) || !bs.Read(urlLen)) return;
+			if (urlLen == 0 || urlLen > 4096) return;
+
+			std::string url(urlLen, '\0');
+			if (!bs.Read(&url[0], urlLen)) return;
+
+			pJavaWrapper->CefOpen(url.c_str(), interactive != 0);
+			break;
+		}
+		case 2: // Close
+		{
+			pJavaWrapper->CefClose();
+			break;
+		}
+		case 3: // EvalJS
+		{
+			uint16_t jsLen = 0;
+			if (!bs.Read(jsLen)) return;
+			if (jsLen == 0 || jsLen > 16384) return;
+
+			std::string js(jsLen, '\0');
+			if (!bs.Read(&js[0], jsLen)) return;
+
+			pJavaWrapper->CefEvalJs(js.c_str());
+			break;
+		}
+	}
+}
+
+void CNetGame::SendCefEvent(const char* eventName, const char* payload)
+{
+	if (!m_pRakClient || GetGameState() != GAMESTATE_CONNECTED || !eventName) return;
+
+	size_t evLen = strlen(eventName);
+	if (evLen == 0 || evLen > 256) return;
+
+	size_t plLen = payload ? strlen(payload) : 0;
+	if (plLen > 4096) plLen = 4096;
+
+	RakNet::BitStream bs;
+	bs.Write((uint8_t)220);
+	bs.Write((uint16_t)evLen);
+	bs.Write(eventName, (unsigned int)evLen);
+	bs.Write((uint16_t)plLen);
+	if (plLen > 0)
+	{
+		bs.Write(payload, (unsigned int)plLen);
+	}
+
+	m_pRakClient->Send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
 }
 
 void CNetGame::Packet_CustomRPC(Packet *p) {
@@ -391,6 +465,8 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
 // 0.3.7
 void CNetGame::ShutdownForGameModeRestart()
 {
+	if (pJavaWrapper) pJavaWrapper->CefClose();
+
 	// voice
 	SpeakerList::Hide();
 	MicroIcon::Hide();
@@ -560,6 +636,7 @@ void CNetGame::Packet_NoFreeIncomingConnections(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_DisconnectionNotification(Packet *pkt)
 {
+	if (pJavaWrapper) pJavaWrapper->CefClose();
 	if (pUI) pUI->chat()->addDebugMessage("Server closed the connection.");
 	if (pAudioStream) {
 		pAudioStream->Stop(true);
@@ -639,6 +716,7 @@ void CNetGame::Packet_InvalidPassword(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_ConnectionLost(Packet *pkt)
 {
+	if (pJavaWrapper) pJavaWrapper->CefClose();
 	if (m_pRakClient) {
 		m_pRakClient->Disconnect(0);
 	}

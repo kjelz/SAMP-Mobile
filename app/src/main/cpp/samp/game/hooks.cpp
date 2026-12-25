@@ -45,6 +45,7 @@
 extern UI* pUI;
 extern CGame* pGame;
 extern CNetGame *pNetGame;
+extern CJavaWrapper* pJavaWrapper;
 extern MaterialTextGenerator* pMaterialTextGenerator;
 
 uint8_t byteInternalPlayer = 0;
@@ -376,6 +377,16 @@ void Render2dStuff()
     }
 
     if (pUI) pUI->render();
+
+    static bool g_bLoginLoadingDismissed = false;
+    if (!g_bLoginLoadingDismissed && pJavaWrapper && pNetGame && pUI)
+    {
+        if (pNetGame->GetGameState() == GAMESTATE_CONNECTED && pUI->dialog() && pUI->dialog()->visible())
+        {
+            g_bLoginLoadingDismissed = true;
+            pJavaWrapper->DismissLoadingForLogin();
+        }
+    }
 }
 
 /* =============================================================================== */

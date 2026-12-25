@@ -30,6 +30,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.R;
 import com.samp.mobile.game.ui.AttachEdit;
+import com.samp.mobile.game.ui.CefManager;
 import com.samp.mobile.game.ui.CustomKeyboard;
 import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
@@ -42,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightProvider.HeightListener {
     private static final String TAG = "SAMP";
     private static final String PREF_BGM_MUTED = "BGM_MUTED";
+    private static final long CONNECT_FALLBACK_TIMEOUT_MS = 12000L;
     private static SAMP instance;
 
     private CustomKeyboard mKeyboard;
@@ -50,6 +52,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private AttachEdit mAttachEdit;
     private LoadingScreen mLoadingScreen;
+    private CefManager mCef;
 
     // Lớp phủ Video Loading sau khi bấm VÀO CHƠI
     private View mCinematicOverlay;
@@ -66,32 +69,46 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private TextView mLoadingStatus;
     private boolean mLoadingMuted = false;
     private boolean mLoadingHidden = false;
+    private boolean mWaitingForServer = false;
     private int mSimulatedProgress = 12;
     private final Handler mLoadingHandler = new Handler(Looper.getMainLooper());
+
+    private final Runnable mLoadingFallback = new Runnable() {
+        @Override
+        public void run() {
+            fadeOutCinematicOverlay();
+        }
+    };
 
     private final Runnable mProgressTicker = new Runnable() {
         @Override
         public void run() {
             if (mLoadingHidden || mCinematicOverlay == null) return;
-            if (mSimulatedProgress < 94) {
-                mSimulatedProgress += 4;
+            int cap = mWaitingForServer ? 96 : 84;
+            if (mSimulatedProgress < cap) {
+                mSimulatedProgress = Math.min(cap, mSimulatedProgress + (mWaitingForServer ? 2 : 4));
                 if (mLoadingProgress != null) mLoadingProgress.setProgress(mSimulatedProgress);
                 if (mLoadingPercent != null) mLoadingPercent.setText(mSimulatedProgress + "%");
                 if (mLoadingStatus != null) {
-                    if (mSimulatedProgress < 40) {
+                    if (mWaitingForServer) {
+                        if (mSimulatedProgress < 92) {
+                            mLoadingStatus.setText("Đang kết nối đến máy chủ ViceRP-VN...");
+                        } else {
+                            mLoadingStatus.setText("Đang đồng bộ dữ liệu đăng nhập...");
+                        }
+                    } else if (mSimulatedProgress < 45) {
                         mLoadingStatus.setText("Đang nạp tài nguyên thành phố...");
-                    } else if (mSimulatedProgress < 75) {
-                        mLoadingStatus.setText("Đang kết nối đến máy chủ ViceRP-VN...");
                     } else {
-                        mLoadingStatus.setText("Đang đồng bộ nhân vật & thế giới...");
+                        mLoadingStatus.setText("Đang khởi tạo thế giới ViceRP-VN...");
                     }
                 }
-                mLoadingHandler.postDelayed(this, 450);
+                mLoadingHandler.postDelayed(this, mWaitingForServer ? 500 : 420);
             }
         }
     };
 
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
+    public native void nativeOnCefEvent(String eventName, String payload);
 
     public static SAMP getInstance() {
         return instance;
@@ -112,6 +129,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private void showLoadingScreen() {
     }
 
+    // Được gọi khi GTA nạp xong tài nguyên cục bộ -> giữ video loading để che bãi biển trong lúc connect server
     private void hideLoadingScreen() {
         runOnUiThread(new Runnable() {
             @Override
@@ -119,7 +137,72 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (mLoadingScreen != null) {
                     mLoadingScreen.hide();
                 }
+                if (mLoadingHidden || mCinematicOverlay == null) return;
+
+                if (!mWaitingForServer) {
+                    mWaitingForServer = true;
+                    if (mSimulatedProgress < 88) {
+                        mSimulatedProgress = 88;
+                    }
+                    if (mLoadingProgress != null) mLoadingProgress.setProgress(mSimulatedProgress);
+                    if (mLoadingPercent != null) mLoadingPercent.setText(mSimulatedProgress + "%");
+                    if (mLoadingStatus != null) mLoadingStatus.setText("Đang kết nối đến máy chủ ViceRP-VN...");
+
+                    mLoadingHandler.removeCallbacks(mProgressTicker);
+                    mLoadingHandler.postDelayed(mProgressTicker, 450);
+
+                    mLoadingHandler.removeCallbacks(mLoadingFallback);
+                    mLoadingHandler.postDelayed(mLoadingFallback, CONNECT_FALLBACK_TIMEOUT_MS);
+                }
+            }
+        });
+    }
+
+    // Được gọi ngay khi server kết nối xong và bật bảng nhập mật khẩu (từ C++ hoặc Java showDialog/CEF)
+    public void dismissLoadingForLogin() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mLoadingScreen != null) {
+                    mLoadingScreen.hide();
+                }
+                mLoadingHandler.removeCallbacks(mLoadingFallback);
                 fadeOutCinematicOverlay();
+            }
+        });
+    }
+
+    // ===== CEF (WebView Overlay) =====
+    public void cefOpen(final String url, final boolean interactive) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mCef != null) {
+                    mCef.open(url, interactive);
+                }
+                dismissLoadingForLogin();
+            }
+        });
+    }
+
+    public void cefClose() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mCef != null) {
+                    mCef.close();
+                }
+            }
+        });
+    }
+
+    public void cefEvalJs(final String js) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mCef != null) {
+                    mCef.evalJs(js);
+                }
             }
         });
     }
@@ -144,6 +227,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private void showCinematicLoadingOverlay() {
         mLoadingHidden = false;
+        mWaitingForServer = false;
+        mSimulatedProgress = 12;
         mLoadingMuted = new SharedPreferenceCore().getBoolean(getApplicationContext(), PREF_BGM_MUTED);
 
         mCinematicOverlay = LayoutInflater.from(this).inflate(R.layout.activity_splash, null, false);
@@ -319,6 +404,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         if (mLoadingHidden || mCinematicOverlay == null) return;
         mLoadingHidden = true;
         mLoadingHandler.removeCallbacks(mProgressTicker);
+        mLoadingHandler.removeCallbacks(mLoadingFallback);
         if (mLoadingProgress != null) mLoadingProgress.setProgress(100);
         if (mLoadingPercent != null) mLoadingPercent.setText("100%");
         if (mLoadingStatus != null) mLoadingStatus.setText("Chào mừng bạn đến với ViceRP-VN");
@@ -326,7 +412,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         final View overlay = mCinematicOverlay;
         overlay.animate()
                 .alpha(0f)
-                .setDuration(450)
+                .setDuration(350)
                 .setListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
@@ -357,6 +443,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private void releaseLoadingMedia() {
         mLoadingHandler.removeCallbacks(mProgressTicker);
+        mLoadingHandler.removeCallbacks(mLoadingFallback);
         releaseLoadingVideo();
         if (mLoadingVinylAnim != null) {
             mLoadingVinylAnim.cancel();
@@ -391,6 +478,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     public void exitGame() {
         releaseLoadingMedia();
+        if (mCef != null) mCef.destroy();
         FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
 
         finishAndRemoveTask();
@@ -404,6 +492,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         final String rightBtnText = new String(bArr4, StandardCharsets.UTF_8);
         runOnUiThread(() -> {
             this.mDialog.show(dialogId, dialogTypeId, caption, content, leftBtnText, rightBtnText);
+            dismissLoadingForLogin();
         });
     }
 
@@ -470,6 +559,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         mDialog = new DialogManager(this);
         mAttachEdit = new AttachEdit(this);
         mLoadingScreen = new LoadingScreen(this);
+        mCef = new CefManager(this);
 
         showCinematicLoadingOverlay();
 
@@ -544,6 +634,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public void onDestroy() {
         Log.i(TAG, "**** onDestroy");
         releaseLoadingMedia();
+        if (mCef != null) mCef.destroy();
         super.onDestroy();
     }
 

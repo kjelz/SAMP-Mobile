@@ -1,0 +1,1262 @@
+=== FONTS === 
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\BRADLEYHANDITCTTBOLD.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\GTALICENSE-REGULAR.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELT-LIGHTCOND.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELT-MEDIUMCOND.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELTCOM-MD.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELTCOM-MDCN.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELTCYR-LIGHTCN.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELTCYR-MDCOND.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\PRICEDOWNGTAVINT.TTF
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\ChaletComprime-CologneSixty.otf
+D:\SAMP-Mobile-2.10\app\src\main\assets\Fonts\HELVETICANEUELTW1G-ROMAN.OTF
+ 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\imguirenderer.h" ===== 
+#pragma once
+
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "../vendor/imgui/imgui.h"
+#include "../vendor/imgui/imgui_internal.h"
+#include <string>
+
+/*
+	  ImGui
+*/
+
+class ImGuiRenderer
+{
+public:
+	ImGuiRenderer(ImDrawList* draw_list, ImFont* font);
+	virtual ~ImGuiRenderer() {};
+
+	void drawLine(const ImVec2& a, const ImVec2& b, const ImColor& color, float thickness = 1.0f);
+	void drawRect(const ImVec2& a, const ImVec2& b, const ImColor& color, bool fill = false, float thickness = 1.0f);
+	void drawRectFilledMulticolor(const ImVec2& a, const ImVec2& b,
+		const ImColor& col_upr_left, const ImColor& col_upr_right,
+		const ImColor& col_bot_right, const ImColor& col_bot_left);
+	void drawTriangle(const ImVec2& a, const ImVec2& b, const ImVec2& c, const ImColor& color, bool fill = false, float thickness = 1.0f);
+	void drawConvexPolyFilled(ImVec2* points, int num_points	, const ImColor& color);
+	void drawText(const ImVec2& pos, const ImColor& color, const std::string& text, bool outlined = false, float font_size = 0.0f);
+	void drawImage(const ImVec2& a, const ImVec2& b, ImTextureID texture);
+
+	void pushClipRect(const ImVec2& min, const ImVec2& max, bool intersect = false);
+	void popClipRect();
+
+	ImVec2 calculateTextSize(const std::string& text, float font_size = 0.0f);
+
+	ImColor RenderTextAndGetLastColor(const float font_size, uint8_t outline, ImVec2 pos, ImColor col, const char *szStr);
+	ImVec2 CalcTextSizeWithoutTags(const float font_size, const char* szStr);
+
+	ImDrawList* m_drawList;
+
+private:
+	// low-level
+	ImVec2 calculateTextSize(const char* begin, const char* end, float font_size = 0.0f);
+	void drawText(const ImVec2& pos, const ImColor& color, const char* begin, const char* end = nullptr, bool outlined = false, float font_size = 0.0f);
+	bool processInlineHexColor(const char* start, const char* end, ImVec4& color);
+
+private:
+	ImFont* m_font;
+}; 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\label.h" ===== 
+#pragma once
+
+class Label : public Widget
+{
+public:
+	Label(const std::string& text, const ImColor& color = ImColor(1.0f, 1.0f, 1.0f), bool outlined = false, float font_size = 0.0f);
+
+	void setText(const std::string& text);
+	const std::string& text() const { return m_text; }
+
+	void setColor(const ImColor& color) { m_color = color; }
+	const ImColor& color() const { return m_color; }
+
+	virtual void performLayout() override;
+
+	virtual void draw(ImGuiRenderer* renderer) override;
+
+private:
+	ImVec2 calculateTextSize(const std::string& text) const;
+	ImVec2 calculateTextSize(const char* begin, const char* end) const;
+
+private:
+	std::string m_text;
+	ImColor m_color;
+	bool m_outlined;
+	float m_fontSize;
+};
+
+
+
+
+class LabelImage : public Widget
+{
+public:
+	LabelImage(const std::string& text, const ImColor& color = ImColor(1.0f, 1.0f, 1.0f), bool outlined = false, float font_size = 0.0f);
+
+	void setText(const std::string& text);
+	const std::string& text() const { return m_text; }
+
+	void setColor(const ImColor& color) { m_color = color; }
+	const ImColor& color() const { return m_color; }
+
+	virtual void performLayout() override;
+
+	virtual void draw(ImGuiRenderer* renderer) override;
+
+private:
+	ImVec2 calculateTextSize(const std::string& text) const;
+	ImVec2 calculateTextSize(const char* begin, const char* end) const;
+
+private:
+	std::string m_text;
+	ImColor m_color;
+	bool m_outlined;
+	float m_fontSize;
+}; 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\label.cpp" ===== 
+#include "..//imguirenderer.h"
+#include "..//widget.h"
+#include "label.h"
+
+
+Label::Label(const std::string& text, const ImColor& color, bool outlined, float font_size)
+	: Widget()
+{
+	m_text = text;
+	m_color = color;
+	m_outlined = outlined;
+	m_fontSize = font_size;
+}
+void Label::setText(const std::string& text)
+{
+	m_text = text;
+	this->performLayout();
+}
+
+void Label::performLayout()
+{
+	ImVec2 sz = calculateTextSize(m_text);
+	this->setSize(sz);
+}
+
+void Label::draw(ImGuiRenderer* renderer)
+{
+	renderer->drawText(absolutePosition(), m_color, m_text, m_outlined, m_fontSize);
+	Widget::draw(renderer);
+}
+
+ImVec2 Label::calculateTextSize(const std::string& text) const
+{
+	ImVec2 text_size = { 0.0f, 0.0f };
+	if (text.empty()) return text_size;
+
+	ImVec2 cur_size = { 0.0f, 0.0f };
+
+	float font_size = m_fontSize == 0.0f ? ImGui::GetIO().Fonts->Fonts[0]->FontSize : m_fontSize;
+	const char* text_start = text.c_str();
+	const char* text_cur = text.c_str();
+	const char* text_end = text.c_str() + text.length();
+
+	while (*text_cur)
+	{
+		if (*text_cur == '{' && ((&text_cur[7] < text_end) && text_cur[7] == '}'))
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó ÍÓÎÓ-ÍÓ‰‡
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			text_cur += 7;
+			text_start = text_cur + 1;
+		}
+		else if (*text_cur == '\n')
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó \n
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			// Ó·ÌÓ‚ÎˇÂÏ text_size
+			text_size.x = ImMax(text_size.x, cur_size.x);
+			cur_size.y += font_size;
+			cur_size.x = 0.0f;
+
+			text_start = text_cur + 1;
+		}
+		else if (*text_cur == '\t')
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó \t
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			cur_size.x += font_size;
+			text_start = text_cur + 1;
+		}
+
+		++text_cur;
+	}
+
+	if (text_cur != text_start)
+	{
+		// ÚÂÍÒÚ ·ÂÁ ÙÓÏ‡ÚËÓ‚‡ÌËˇ
+		ImVec2 sz = calculateTextSize(text_start, text_cur);
+		cur_size.x += sz.x;
+		if (cur_size.y == 0.0f) cur_size.y = sz.y;
+	}
+
+	text_size = ImMax(text_size, cur_size);
+	return text_size;
+}
+
+ImVec2 Label::calculateTextSize(const char* begin, const char* end) const
+{
+	ImFont* font = ImGui::GetIO().Fonts->Fonts[0];
+	return font->CalcTextSizeA(m_fontSize == 0.0f ? font->FontSize : m_fontSize, FLT_MAX, 0.0f, begin, end);
+}
+
+
+
+//LabelImage
+
+LabelImage::LabelImage(const std::string& text, const ImColor& color, bool outlined, float font_size)
+	: Widget()
+{
+	//m_text = text;
+	//Encoding::cp2utf(text);
+	m_text = text;
+	m_color = color;
+	m_outlined = outlined;
+	m_fontSize = font_size;
+}
+void LabelImage::setText(const std::string& text)
+{
+	m_text = text;
+	this->performLayout();
+}
+
+void LabelImage::performLayout()
+{
+	ImVec2 sz = calculateTextSize(m_text);
+	this->setSize(sz);
+}
+
+void LabelImage::draw(ImGuiRenderer* renderer)
+{
+	renderer->drawText(absolutePosition(), m_color, m_text, m_outlined, m_fontSize);
+	Widget::draw(renderer);
+}
+
+ImVec2 LabelImage::calculateTextSize(const std::string& text) const
+{
+	ImVec2 text_size = { 0.0f, 0.0f };
+	if (text.empty()) return text_size;
+
+	ImVec2 cur_size = { 0.0f, 0.0f };
+
+	float font_size = m_fontSize == 0.0f ? ImGui::GetIO().Fonts->Fonts[0]->FontSize : m_fontSize;
+	const char* text_start = text.c_str();
+	const char* text_cur = text.c_str();
+	const char* text_end = text.c_str() + text.length();
+
+	while (*text_cur)
+	{
+		if (*text_cur == '{' && ((&text_cur[7] < text_end) && text_cur[7] == '}'))
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó ÍÓÎÓ-ÍÓ‰‡
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			text_cur += 7;
+			text_start = text_cur + 1;
+		}
+		else if (*text_cur == '\n')
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó \n
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			// Ó·ÌÓ‚ÎˇÂÏ text_size
+			text_size.x = ImMax(text_size.x, cur_size.x);
+			cur_size.y += font_size;
+			cur_size.x = 0.0f;
+
+			text_start = text_cur + 1;
+		}
+		else if (*text_cur == '\t')
+		{
+			if (text_cur != text_start)
+			{
+				// ÚÂÍÒÚ ‰Ó \t
+				ImVec2 sz = calculateTextSize(text_start, text_cur);
+				cur_size.x += sz.x;
+				if (cur_size.y == 0.0f) cur_size.y = sz.y;
+			}
+
+			cur_size.x += font_size;
+			text_start = text_cur + 1;
+		}
+
+		++text_cur;
+	}
+
+	if (text_cur != text_start)
+	{
+		// ÚÂÍÒÚ ·ÂÁ ÙÓÏ‡ÚËÓ‚‡ÌËˇ
+		ImVec2 sz = calculateTextSize(text_start, text_cur);
+		cur_size.x += sz.x;
+		if (cur_size.y == 0.0f) cur_size.y = sz.y;
+	}
+
+	text_size = ImMax(text_size, cur_size);
+	return text_size;
+}
+
+ImVec2 LabelImage::calculateTextSize(const char* begin, const char* end) const
+{
+	ImFont* font = ImGui::GetIO().Fonts->Fonts[0];
+	return font->CalcTextSizeA(m_fontSize == 0.0f ? font->FontSize : m_fontSize, FLT_MAX, 0.0f, begin, end);
+} 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\listbox.h" ===== 
+#pragma once
+
+class ListBoxItem : public Widget
+{
+public:
+	ListBoxItem(bool selectable = true);
+
+	void setIndex(int index) { m_index = index; }
+	virtual void activateEvent(bool active);
+	bool selected();
+
+	bool selectable() { return m_selectable; }
+
+private:
+	int m_index;
+	bool m_selectable;
+};
+
+class ListBox : public ScrollPanel
+{
+public:
+	ListBox();
+
+	void setItemSize(const ImVec2& size);
+	const ImVec2& itemSize() { return m_panel->itemSize(); }
+
+	void addItem(ListBoxItem* item);
+	void removeItem(int index);
+
+	int itemsCount() { return m_panel->itemsCount(); }
+	int activeItemIndex() const { return m_panel->activeItemIndex(); }
+
+public:
+	class Panel : public Widget
+	{
+	public:
+		Panel();
+
+		void setItemSize(const ImVec2& size);
+		const ImVec2& itemSize() { return m_itemSize; }
+
+		void addItem(ListBoxItem* item);
+		void removeItem(int index);
+
+		int itemsCount() { return children().size(); }
+
+		int activeItemIndex() const { return m_activeItemIndex; }
+		void setActiveItemIndex(int index) { m_activeItemIndex = index; }
+
+		virtual void performLayout() override;
+		virtual void draw(ImGuiRenderer* renderer) override;
+
+	private:
+		ImVec2 m_itemSize;
+		int m_activeItemIndex;
+		int m_itemsCount;
+	};
+
+private:
+	bool m_headed;
+	Panel* m_panel;
+}; 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\widgets\listbox.cpp" ===== 
+#include "../gui.h"
+
+/* ListBox */
+
+ListBox::ListBox()
+{
+	m_panel = new Panel();
+	this->addChild(m_panel);
+}
+
+void ListBox::setItemSize(const ImVec2& size)
+{
+	m_panel->setItemSize(size);
+}
+
+void ListBox::addItem(ListBoxItem* item)
+{
+	m_panel->addItem(item);
+}
+
+void ListBox::removeItem(int index)
+{
+	m_panel->removeItem(index);
+}
+
+/* ListBox::Panel */
+
+ListBox::Panel::Panel()
+{
+	m_itemSize = ImVec2(0.0f, 0.0f);
+	m_activeItemIndex = -1;
+	m_itemsCount = 0;
+}
+
+void ListBox::Panel::performLayout()
+{
+	/* ÙÓÏËÛÂÏ ‚ÒÂ ˝ÎÂÏÂÌÚ˚ */
+	for (auto c : children())
+	{
+		c->setFixedSize(m_itemSize);
+		c->performLayout();
+	}
+
+	/* ‡ÁÏÂ˘‡ÂÏ ˝ÎÂÏÂÌÚ˚ */
+	ImVec2 item_pos = ImVec2(0.0f, 0.0f);
+
+	for (auto c : children())
+	{
+		c->setPosition(item_pos);
+		item_pos += ImVec2(0.0f, c->height());
+	}
+
+	this->setSize(ImVec2(m_itemSize.x, item_pos.y));
+}
+
+void ListBox::Panel::draw(ImGuiRenderer* renderer)
+{
+	float boxPosY1 = parent()->absolutePosition().y - m_itemSize.y;
+	float boxPosY2 = parent()->absolutePosition().y + parent()->height();
+
+	for (auto item : children())
+	{
+		float posY = item->absolutePosition().y;
+		if (posY >= boxPosY1 && posY <= boxPosY2)
+		{
+			item->draw(renderer);
+		}
+	}
+}
+
+void ListBox::Panel::setItemSize(const ImVec2& size)
+{
+	m_itemSize = size;
+}
+
+void ListBox::Panel::addItem(ListBoxItem* item)
+{
+	if(item->selectable()) 
+		item->setIndex(m_itemsCount++);
+
+	this->addChild(item);
+	this->performLayout();
+}
+
+void ListBox::Panel::removeItem(int index)
+{
+	this->removeChild(index);
+	this->performLayout();
+}
+
+/* ListBoxItem */
+
+ListBoxItem::ListBoxItem(bool selectable)
+{
+	m_index = -1;
+	m_selectable = selectable;
+}
+
+void ListBoxItem::activateEvent(bool active)
+{
+	if (!m_selectable) return;
+
+	if (active) {
+		dynamic_cast<ListBox::Panel*>(parent())->setActiveItemIndex(m_index);
+	}
+}
+
+bool ListBoxItem::selected()
+{
+	if (!m_selectable) return false;
+	return dynamic_cast<ListBox::Panel*>(parent())->activeItemIndex() == m_index;
+} 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.h" ===== 
+#pragma once
+
+#include <list>
+#include <string>
+
+class Chat : public ListBox
+{
+public:
+	enum class DisplayState
+	{
+		Closed,
+		Loading,
+		Revealing,
+		Open,
+		Closing
+	};
+
+	Chat();
+
+	void addChatMessage(const std::string& message, const std::string& nick, const ImColor& nick_color);
+	void addInfoMessage(const std::string& format, ...);
+	void addDebugMessage(const std::string& format, ...);
+	void addClientMessage(const std::string& message, const ImColor& color);
+
+	virtual void draw(ImGuiRenderer* renderer) override;
+	virtual void touchEvent(const ImVec2& pos, TouchType type) override;
+
+	virtual void activateEvent(bool active) override;
+	virtual void touchPopEvent() override;
+	virtual void keyboardEvent(const std::string& input) override;
+
+	// M·ªü/ƒë√≥ng chat c√≥ lazy-loading + t·ª± ·∫©n [Mic] [Map] [>>]
+	void openChat();
+	void closeChat();
+	void toggleChat();
+
+	bool isChatOpen() const;
+	bool isLoading() const { return m_displayState == DisplayState::Loading; }
+	bool shouldHideHudButtons() const { return isChatOpen(); }
+	float animClock() const { return m_animClock; }
+	DisplayState displayState() const { return m_displayState; }
+
+	void setLazyLoadTimings(float loadingSec, float revealSec, float closeSec = 0.18f);
+
+private:
+	void addMessage(const std::string& message, const ImColor& color = ImColor(1.0f, 1.0f, 1.0f));
+	void addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color);
+
+	void updateAnimation(float dt);
+	void syncExtraHudButtons(bool hide);
+	void submitMessage(const std::string& text);
+
+	void computeLayout(
+		float sc,
+		ImVec2& panelMin, ImVec2& panelMax,
+		ImVec2& listMin, ImVec2& listMax,
+		ImVec2& inputMin, ImVec2& inputMax,
+		ImVec2& sendMin, ImVec2& sendMax) const;
+
+	void drawGlassPanel(ImDrawList* dl, const ImVec2& minPos, const ImVec2& maxPos, float sc, float alpha) const;
+	void drawLoadingSkeleton(ImDrawList* dl, const ImVec2& listMin, const ImVec2& listMax, float sc, float alpha) const;
+	void drawInputBar(ImGuiRenderer* renderer, const ImVec2& inputMin, const ImVec2& inputMax, const ImVec2& sendMin, const ImVec2& sendMax, float sc, float alpha) const;
+	void drawPaperPlaneIcon(ImDrawList* dl, const ImVec2& center, float size, ImU32 color) const;
+
+	static float clamp01(float v);
+	static float easeOutCubic(float t);
+	static float easeInOutQuad(float t);
+	static bool pointInRect(const ImVec2& p, const ImVec2& rMin, const ImVec2& rMax);
+
+	class MessageItem : public ListBoxItem
+	{
+	public:
+		MessageItem(const std::string& message, const ImColor& color)
+		{
+			m_text = new Label(message, color, true, UISettings::fontSize() / 2);
+			this->addChild(m_text);
+		}
+
+		void performLayout() override
+		{
+			m_text->performLayout();
+			m_text->setPosition(ImVec2(0.0f, (height() - m_text->height()) / 2));
+		}
+
+	private:
+		Label* m_text;
+	};
+
+	class PlayerMessageItem : public ListBoxItem
+	{
+	public:
+		PlayerMessageItem(const std::string& message, const std::string& nick, const ImColor& nick_color)
+		{
+			m_nick = new Label(nick, nick_color, true, UISettings::fontSize() / 2);
+			m_text = new Label(": " + message, ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+			this->addChild(m_nick);
+			this->addChild(m_text);
+		}
+
+		void performLayout() override
+		{
+			m_nick->performLayout();
+			m_nick->setPosition(ImVec2(0.0f, (height() - m_nick->height()) / 2));
+
+			m_text->performLayout();
+			m_text->setPosition(ImVec2(m_nick->position().x + m_nick->width(), (height() - m_text->height()) / 2));
+		}
+
+	private:
+		Label* m_nick;
+		Label* m_text;
+	};
+
+	DisplayState m_displayState;
+	float m_stateTimer;
+	float m_animClock;
+
+	float m_loadingDuration;
+	float m_revealDuration;
+	float m_closeDuration;
+
+	float m_panelAlpha;
+	float m_contentReveal;
+
+	bool m_inputPressed;
+	bool m_hudHiddenByChat;
+	bool m_savedVoiceVisible;
+	bool m_savedPanelVisible;
+	std::string m_draftText;
+}; 
+===== "D:\SAMP-Mobile-2.10\app\src\main\cpp\samp\gui\samp_widgets\chat.cpp" ===== 
+#include "../gui.h"
+#include "../../main.h"
+#include "../../game/game.h"
+#include "../../net/netgame.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include "../settings.h"
+#include "java/jniutil.h"
+
+extern UI* pUI;
+extern CGame* pGame;
+extern CNetGame* pNetGame;
+extern CSettings* pSettings;
+extern CJavaWrapper* pJavaWrapper;
+
+namespace
+{
+#ifdef ImDrawFlags_RoundCornersAll
+	constexpr int kRoundAll = ImDrawFlags_RoundCornersAll;
+#else
+	constexpr int kRoundAll = 15; // ImDrawCornerFlags_All (Dear ImGui 1.7x)
+#endif
+
+	constexpr const char* kInputPlaceholder = "Nh·∫≠p tin nh·∫Øn ho·∫∑c l·ªánh (/...)";
+
+	ImU32 scaleAlpha(ImU32 col, float alphaScale)
+	{
+		float a = static_cast<float>((col >> IM_COL32_A_SHIFT) & 0xFF) * alphaScale;
+		if (a < 0.0f) a = 0.0f;
+		if (a > 255.0f) a = 255.0f;
+		return (col & ~(static_cast<ImU32>(0xFF) << IM_COL32_A_SHIFT)) |
+			(static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
+	}
+}
+
+Chat::Chat()
+	: ListBox()
+	, m_displayState(DisplayState::Closed)
+	, m_stateTimer(0.0f)
+	, m_animClock(0.0f)
+	, m_loadingDuration(0.32f)
+	, m_revealDuration(0.38f)
+	, m_closeDuration(0.18f)
+	, m_panelAlpha(0.0f)
+	, m_contentReveal(0.0f)
+	, m_inputPressed(false)
+	, m_hudHiddenByChat(false)
+	, m_savedVoiceVisible(false)
+	, m_savedPanelVisible(false)
+	, m_draftText()
+{
+	this->setScrollable(false);
+}
+
+void Chat::addChatMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
+{
+	addPlayerMessage(message, nick, nick_color);
+}
+
+void Chat::addInfoMessage(const std::string& format, ...)
+{
+	char tmp_buf[512];
+
+	va_list args;
+	va_start(args, format);
+	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
+	va_end(args);
+
+	addMessage(std::string(tmp_buf), ImColor(0x00, 0xc8, 0xc8));
+}
+
+void Chat::addDebugMessage(const std::string& format, ...)
+{
+	char tmp_buf[512];
+
+	va_list args;
+	va_start(args, format);
+	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
+	va_end(args);
+
+	addMessage(std::string(tmp_buf), ImColor(0xbe, 0xbe, 0xbe));
+}
+
+void Chat::addClientMessage(const std::string& message, const ImColor& color)
+{
+	addMessage(message, color);
+}
+
+void Chat::addMessage(const std::string& message, const ImColor& color)
+{
+	if (this->itemsCount() > UISettings::chatMaxMessages())
+	{
+		this->removeItem(0);
+	}
+
+	MessageItem* item = new MessageItem(message, color);
+	this->addItem(item);
+	/*if(!active())*/ this->setScrollY(1.0f);
+}
+
+void Chat::addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
+{
+	if (this->itemsCount() > UISettings::chatMaxMessages())
+	{
+		this->removeItem(0);
+	}
+
+	PlayerMessageItem* item = new PlayerMessageItem(message, nick, nick_color);
+	this->addItem(item);
+	/*if(!active())*/ this->setScrollY(1.0f);
+}
+
+void Chat::openChat()
+{
+	if (m_displayState == DisplayState::Loading ||
+		m_displayState == DisplayState::Revealing ||
+		m_displayState == DisplayState::Open)
+	{
+		return;
+	}
+
+	this->setVisible(true);
+	m_displayState = DisplayState::Loading;
+	m_stateTimer = 0.0f;
+	m_panelAlpha = 0.0f;
+	m_contentReveal = 0.0f;
+	m_inputPressed = false;
+	this->setScrollable(false);
+
+	// T·ª± ·∫©n [Mic] v√† [>>] (c√≤n [Map] t·ª± ki·ªÉm tra shouldHideHudButtons() trong hud.cpp)
+	syncExtraHudButtons(true);
+}
+
+void Chat::closeChat()
+{
+	if (m_displayState == DisplayState::Closed || m_displayState == DisplayState::Closing)
+	{
+		return;
+	}
+
+	m_displayState = DisplayState::Closing;
+	m_stateTimer = 0.0f;
+	m_inputPressed = false;
+	this->setScrollable(false);
+}
+
+void Chat::toggleChat()
+{
+	if (isChatOpen())
+		closeChat();
+	else
+		openChat();
+}
+
+bool Chat::isChatOpen() const
+{
+	return m_displayState == DisplayState::Loading ||
+		m_displayState == DisplayState::Revealing ||
+		m_displayState == DisplayState::Open;
+}
+
+void Chat::setLazyLoadTimings(float loadingSec, float revealSec, float closeSec)
+{
+	m_loadingDuration = (loadingSec > 0.05f) ? loadingSec : 0.05f;
+	m_revealDuration = (revealSec > 0.05f) ? revealSec : 0.05f;
+	m_closeDuration = (closeSec > 0.05f) ? closeSec : 0.05f;
+}
+
+void Chat::syncExtraHudButtons(bool hide)
+{
+	if (!pUI) return;
+
+	if (hide)
+	{
+		if (!m_hudHiddenByChat)
+		{
+			m_savedVoiceVisible = (pUI->voicebutton() && pUI->voicebutton()->visible());
+			m_savedPanelVisible = (pUI->buttonpanel() && pUI->buttonpanel()->visible());
+			m_hudHiddenByChat = true;
+		}
+		else
+		{
+			// N·∫øu h·ªá th·ªëng game b·∫≠t l·∫°i [Mic]/[>>] l√∫c chat ƒëang m·ªü th√¨ ghi nh·∫≠n ƒë·ªÉ kh√¥i ph·ª•c sau
+			if (pUI->voicebutton() && pUI->voicebutton()->visible()) m_savedVoiceVisible = true;
+			if (pUI->buttonpanel() && pUI->buttonpanel()->visible()) m_savedPanelVisible = true;
+		}
+
+		if (pUI->voicebutton()) pUI->voicebutton()->setVisible(false);
+		if (pUI->buttonpanel()) pUI->buttonpanel()->setVisible(false);
+	}
+	else if (m_hudHiddenByChat)
+	{
+		if (pUI->voicebutton()) pUI->voicebutton()->setVisible(m_savedVoiceVisible);
+		if (pUI->buttonpanel()) pUI->buttonpanel()->setVisible(m_savedPanelVisible);
+		m_hudHiddenByChat = false;
+	}
+}
+
+void Chat::submitMessage(const std::string& text)
+{
+	if (text.empty() || !pNetGame) return;
+
+	if (text[0] == '/')
+		pNetGame->SendChatCommand(text.c_str());
+	else
+		pNetGame->SendChatMessage(text.c_str());
+}
+
+void Chat::updateAnimation(float dt)
+{
+	if (dt <= 0.0f || dt > 0.1f) dt = 0.016f;
+
+	m_animClock += dt;
+	m_stateTimer += dt;
+
+	switch (m_displayState)
+	{
+		case DisplayState::Closed:
+		{
+			// N·∫øu n∆°i kh√°c g·ªçi setVisible(true) tr·ª±c ti·∫øp -> t·ª± k√≠ch ho·∫°t lazy-loading
+			if (this->visible())
+			{
+				openChat();
+			}
+			break;
+		}
+		case DisplayState::Loading:
+		{
+			syncExtraHudButtons(true);
+			float t = clamp01(m_stateTimer / m_loadingDuration);
+			m_panelAlpha = 0.68f * easeOutCubic(t);
+			m_contentReveal = 0.0f;
+
+			if (m_stateTimer >= m_loadingDuration)
+			{
+				m_displayState = DisplayState::Revealing;
+				m_stateTimer = 0.0f;
+				this->setScrollY(1.0f);
+			}
+			break;
+		}
+		case DisplayState::Revealing:
+		{
+			syncExtraHudButtons(true);
+			float t = clamp01(m_stateTimer / m_revealDuration);
+			float eased = easeOutCubic(t);
+			m_panelAlpha = 0.68f + 0.32f * eased;
+			m_contentReveal = eased;
+
+			if (m_stateTimer >= m_revealDuration)
+			{
+				m_displayState = DisplayState::Open;
+				m_stateTimer = 0.0f;
+				m_panelAlpha = 1.0f;
+				m_contentReveal = 1.0f;
+				this->setScrollable(true);
+			}
+			break;
+		}
+		case DisplayState::Open:
+		{
+			syncExtraHudButtons(true);
+			m_panelAlpha = 1.0f;
+			m_contentReveal = 1.0f;
+			break;
+		}
+		case DisplayState::Closing:
+		{
+			float t = clamp01(m_stateTimer / m_closeDuration);
+			float inv = 1.0f - easeInOutQuad(t);
+			m_panelAlpha = inv;
+			m_contentReveal = inv;
+
+			if (m_stateTimer >= m_closeDuration)
+			{
+				m_displayState = DisplayState::Closed;
+				m_stateTimer = 0.0f;
+				m_panelAlpha = 0.0f;
+				m_contentReveal = 0.0f;
+				syncExtraHudButtons(false);
+				this->setVisible(false);
+			}
+			break;
+		}
+	}
+}
+
+void Chat::computeLayout(
+	float sc,
+	ImVec2& panelMin, ImVec2& panelMax,
+	ImVec2& listMin, ImVec2& listMax,
+	ImVec2& inputMin, ImVec2& inputMax,
+	ImVec2& sendMin, ImVec2& sendMax) const
+{
+	const float padX = 12.0f * sc;
+	const float padTop = 8.0f * sc;
+	const float padBot = 10.0f * sc;
+	const float dividerGap = 12.0f * sc;
+	const float inputHeight = std::max(34.0f * sc, UISettings::fontSize() * 1.15f);
+
+	// ListBox gi·ªØ nguy√™n v√πng tin nh·∫Øn ƒë·ªÉ setScrollY(1.0f) kh√¥ng b·ªã che d∆∞·ªõi thanh nh·∫≠p
+	listMin = absolutePosition();
+	listMax = ImVec2(listMin.x + width(), listMin.y + height());
+
+	panelMin = ImVec2(std::max(4.0f, listMin.x - padX * 0.45f), listMin.y - padTop * 0.5f);
+	panelMax = ImVec2(listMax.x + padX, listMax.y + dividerGap + inputHeight + padBot);
+
+	inputMin = ImVec2(panelMin.x + padX, listMax.y + dividerGap);
+	inputMax = ImVec2(panelMax.x - padX, inputMin.y + inputHeight);
+
+	float sendW = inputHeight * 1.15f;
+	sendMin = ImVec2(inputMax.x - sendW, inputMin.y);
+	sendMax = inputMax;
+}
+
+void Chat::drawGlassPanel(ImDrawList* dl, const ImVec2& minPos, const ImVec2& maxPos, float sc, float alpha) const
+{
+	if (alpha <= 0.01f) return;
+
+	float rounding = 14.0f * sc;
+
+	// B√≥ng ƒë·ªï m·ªÅm
+	dl->AddRectFilled(
+		ImVec2(minPos.x - 2.0f * sc, minPos.y + 3.0f * sc),
+		ImVec2(maxPos.x + 2.0f * sc, maxPos.y + 6.0f * sc),
+		scaleAlpha(IM_COL32(0, 0, 0, 72), alpha),
+		rounding + 2.0f * sc,
+		kRoundAll);
+
+	// N·ªÅn k√≠nh m·ªù t·ªëi
+	dl->AddRectFilled(
+		minPos,
+		maxPos,
+		scaleAlpha(IM_COL32(18, 20, 25, 178), alpha),
+		rounding,
+		kRoundAll);
+
+	// Ph·∫£n chi·∫øu √°nh s√°ng nh·∫π ph√≠a tr√™n m·∫∑t k√≠nh
+	float sheenH = (maxPos.y - minPos.y) * 0.25f;
+	dl->AddRectFilledMultiColor(
+		ImVec2(minPos.x + 1.0f, minPos.y + 1.0f),
+		ImVec2(maxPos.x - 1.0f, minPos.y + sheenH),
+		scaleAlpha(IM_COL32(255, 255, 255, 20), alpha),
+		scaleAlpha(IM_COL32(255, 255, 255, 14), alpha),
+		scaleAlpha(IM_COL32(255, 255, 255, 0), alpha),
+		scaleAlpha(IM_COL32(255, 255, 255, 0), alpha));
+
+	// Vi·ªÅn k√≠nh m·∫£nh
+	dl->AddRect(
+		minPos,
+		maxPos,
+		scaleAlpha(IM_COL32(255, 255, 255, 52), alpha),
+		rounding,
+		kRoundAll,
+		std::max(1.0f, 1.2f * sc));
+}
+
+void Chat::drawLoadingSkeleton(ImDrawList* dl, const ImVec2& listMin, const ImVec2& listMax, float sc, float alpha) const
+{
+	if (alpha <= 0.01f || listMax.y <= listMin.y) return;
+
+	const float fullW = listMax.x - listMin.x;
+	const float barH = std::max(8.0f, 10.0f * sc);
+	const float rowGap = std::max(10.0f, 13.0f * sc);
+	const float widths[4] = { 0.72f, 0.88f, 0.52f, 0.66f };
+
+	float pulse = 0.5f + 0.5f * std::sin(m_animClock * 9.0f);
+	ImU32 col = scaleAlpha(IM_COL32(255, 255, 255, static_cast<int>(22 + 20 * pulse)), alpha);
+
+	float y = listMin.y + 6.0f * sc;
+	for (int i = 0; i < 4; ++i)
+	{
+		if (y + barH > listMax.y) break;
+		dl->AddRectFilled(
+			ImVec2(listMin.x + 4.0f * sc, y),
+			ImVec2(listMin.x + fullW * widths[i], y + barH),
+			col,
+			barH * 0.5f,
+			kRoundAll);
+		y += barH + rowGap;
+	}
+}
+
+void Chat::drawPaperPlaneIcon(ImDrawList* dl, const ImVec2& center, float size, ImU32 color) const
+{
+	float s = size * 0.5f;
+	ImVec2 tip(center.x + s * 0.95f, center.y - s * 0.85f);
+	ImVec2 leftWing(center.x - s * 0.95f, center.y - s * 0.05f);
+	ImVec2 midTail(center.x - s * 0.10f, center.y + s * 0.20f);
+	ImVec2 bottomWing(center.x + s * 0.25f, center.y + s * 0.95f);
+
+	dl->AddLine(tip, leftWing, color, 1.7f);
+	dl->AddLine(leftWing, midTail, color, 1.7f);
+	dl->AddLine(midTail, bottomWing, color, 1.7f);
+	dl->AddLine(bottomWing, tip, color, 1.7f);
+	dl->AddLine(tip, midTail, color, 1.4f);
+}
+
+void Chat::drawInputBar(
+	ImGuiRenderer* renderer,
+	const ImVec2& inputMin, const ImVec2& inputMax,
+	const ImVec2& sendMin, const ImVec2& sendMax,
+	float sc, float alpha) const
+{
+	if (alpha <= 0.01f) return;
+
+	ImDrawList* dl = renderer->m_drawList;
+	float rounding = 8.0f * sc;
+
+	// ƒê∆∞·ªùng k·∫ª ngƒÉn m·∫£nh gi·ªØa tin nh·∫Øn v√† thanh nh·∫≠p
+	dl->AddLine(
+		ImVec2(inputMin.x, inputMin.y - 6.0f * sc),
+		ImVec2(inputMax.x, inputMin.y - 6.0f * sc),
+		scaleAlpha(IM_COL32(255, 255, 255, 28), alpha),
+		1.0f);
+
+	// N·ªÅn thanh nh·∫≠p k√≠nh m·ªù
+	dl->AddRectFilled(
+		inputMin,
+		inputMax,
+		scaleAlpha(IM_COL32(255, 255, 255, 16), alpha),
+		rounding,
+		kRoundAll);
+
+	dl->AddRect(
+		inputMin,
+		inputMax,
+		scaleAlpha(IM_COL32(255, 255, 255, 48), alpha),
+		rounding,
+		kRoundAll,
+		std::max(1.0f, 1.0f * sc));
+
+	// Ch·ªØ placeholder / n·ªôi dung so·∫°n (v·∫Ω qua ImGuiRenderer ƒë·ªÉ d√πng ƒë√∫ng font client)
+	float fontSz = UISettings::fontSize() * 0.46f;
+	std::string displayStr = m_draftText.empty() ? std::string(kInputPlaceholder) : m_draftText;
+	ImColor textCol = m_draftText.empty()
+		? ImColor(215, 220, 228, static_cast<int>(180.0f * alpha))
+		: ImColor(255, 255, 255, static_cast<int>(240.0f * alpha));
+
+	float textY = inputMin.y + ((inputMax.y - inputMin.y) - fontSz) * 0.5f;
+	renderer->pushClipRect(
+		ImVec2(inputMin.x + 10.0f * sc, inputMin.y),
+		ImVec2(sendMin.x - 6.0f * sc, inputMax.y),
+		true);
+	renderer->drawText(ImVec2(inputMin.x + 12.0f * sc, textY), textCol, displayStr, false, fontSz);
+	renderer->popClipRect();
+
+	// N√∫t g·ª≠i m√°y bay gi·∫•y ·ªü g√≥c ph·∫£i
+	ImVec2 sendBtnMin(sendMin.x + 3.0f * sc, sendMin.y + 3.0f * sc);
+	ImVec2 sendBtnMax(sendMax.x - 3.0f * sc, sendMax.y - 3.0f * sc);
+	dl->AddRectFilled(
+		sendBtnMin,
+		sendBtnMax,
+		scaleAlpha(IM_COL32(255, 255, 255, 22), alpha),
+		std::max(4.0f, rounding - 2.0f * sc),
+		kRoundAll);
+
+	ImVec2 sendCenter(
+		(sendBtnMin.x + sendBtnMax.x) * 0.5f,
+		(sendBtnMin.y + sendBtnMax.y) * 0.5f);
+	float iconSz = (sendBtnMax.y - sendBtnMin.y) * 0.58f;
+	drawPaperPlaneIcon(dl, sendCenter, iconSz, scaleAlpha(IM_COL32(245, 248, 255, 235), alpha));
+}
+
+void Chat::draw(ImGuiRenderer* renderer)
+{
+	if (!renderer || !renderer->m_drawList || !pUI) return;
+
+	updateAnimation(ImGui::GetIO().DeltaTime);
+
+	if (m_displayState == DisplayState::Closed || m_panelAlpha <= 0.01f)
+	{
+		return;
+	}
+
+	float sc = std::min(pUI->ScaleX(1.0f), pUI->ScaleY(1.0f));
+	if (sc <= 0.0f) sc = 1.0f;
+
+	ImVec2 panelMin, panelMax, listMin, listMax, inputMin, inputMax, sendMin, sendMax;
+	computeLayout(sc, panelMin, panelMax, listMin, listMax, inputMin, inputMax, sendMin, sendMax);
+
+	float slideY = (1.0f - m_panelAlpha) * 10.0f * sc;
+	ImVec2 animPanelMin(panelMin.x, panelMin.y + slideY);
+	ImVec2 animPanelMax(panelMax.x, panelMax.y + slideY);
+	ImVec2 animListMin(listMin.x, listMin.y + slideY);
+	ImVec2 animListMax(listMax.x, listMax.y + slideY);
+	ImVec2 animInputMin(inputMin.x, inputMin.y + slideY);
+	ImVec2 animInputMax(inputMax.x, inputMax.y + slideY);
+	ImVec2 animSendMin(sendMin.x, sendMin.y + slideY);
+	ImVec2 animSendMax(sendMax.x, sendMax.y + slideY);
+
+	ImDrawList* dl = renderer->m_drawList;
+
+	// 1. Khung k√≠nh m·ªù ch√≠nh
+	drawGlassPanel(dl, animPanelMin, animPanelMax, sc, m_panelAlpha);
+
+	// 2. Pha Loading: ch∆∞a v·∫Ω ListBox (lazy-load), ch·ªâ hi·ªán skeleton shimmer
+	if (m_displayState == DisplayState::Loading)
+	{
+		drawLoadingSkeleton(dl, animListMin, animListMax, sc, m_panelAlpha);
+		drawInputBar(renderer, animInputMin, animInputMax, animSendMin, animSendMax, sc, m_panelAlpha * 0.55f);
+		return;
+	}
+
+	// 3. Pha Revealing / Open / Closing: m·ªü d·∫ßn v√πng tin nh·∫Øn + l·ªõp ph·ªß tan d·∫ßn
+	float revealH = (animListMax.y - animListMin.y) * clamp01(m_contentReveal);
+	if (revealH > 1.0f)
+	{
+		ImVec2 clipMax(animListMax.x, animListMin.y + revealH);
+		renderer->pushClipRect(animListMin, clipMax, true);
+		ListBox::draw(renderer);
+		renderer->popClipRect();
+
+		if (m_contentReveal < 0.99f)
+		{
+			float veilAlpha = (1.0f - m_contentReveal) * 0.78f;
+			dl->AddRectFilled(
+				animListMin,
+				clipMax,
+				scaleAlpha(IM_COL32(18, 20, 25, 255), veilAlpha),
+				6.0f * sc,
+				kRoundAll);
+		}
+	}
+
+	// 4. Thanh nh·∫≠p k√≠nh m·ªù + n√∫t g·ª≠i m√°y bay gi·∫•y
+	drawInputBar(renderer, animInputMin, animInputMax, animSendMin, animSendMax, sc, m_contentReveal);
+}
+
+void Chat::touchEvent(const ImVec2& pos, TouchType type)
+{
+	if (!visible() || m_displayState != DisplayState::Open || !pUI)
+	{
+		return;
+	}
+
+	float sc = std::min(pUI->ScaleX(1.0f), pUI->ScaleY(1.0f));
+	if (sc <= 0.0f) sc = 1.0f;
+
+	ImVec2 panelMin, panelMax, listMin, listMax, inputMin, inputMax, sendMin, sendMax;
+	computeLayout(sc, panelMin, panelMax, listMin, listMax, inputMin, inputMax, sendMin, sendMax);
+
+	if (type == TouchType::push && pointInRect(pos, inputMin, inputMax))
+	{
+		m_inputPressed = true;
+		return;
+	}
+
+	if (type == TouchType::pop && m_inputPressed)
+	{
+		m_inputPressed = false;
+		if (pUI->playertablist()->visible()) return;
+
+		if (pointInRect(pos, sendMin, sendMax))
+		{
+			if (!m_draftText.empty())
+			{
+				submitMessage(m_draftText);
+				m_draftText.clear();
+			}
+			else
+			{
+				pUI->keyboard()->show(this);
+			}
+		}
+		else if (pointInRect(pos, inputMin, inputMax))
+		{
+			pUI->keyboard()->show(this);
+		}
+		return;
+	}
+
+	ListBox::touchEvent(pos, type);
+}
+
+void Chat::activateEvent(bool active)
+{
+	// Lu√¥n cho ph√©p cu·ªôn xem tin c≈© mi·ªÖn l√† khung chat ƒëang m·ªü
+	this->setScrollable(m_displayState == DisplayState::Open);
+}
+
+void Chat::touchPopEvent()
+{
+	// Kh√¥ng t·ª± b·∫≠t b√†n ph√≠m khi th·∫£ tay sau l√∫c vu·ªët cu·ªôn tin nh·∫Øn;
+	// m·ªü b√†n ph√≠m ƒë√£ x·ª≠ l√Ω ri√™ng khi ch·∫°m v√†o thanh nh·∫≠p "Nh·∫≠p tin nh·∫Øn ho·∫∑c l·ªánh (/...)"
+}
+
+void Chat::keyboardEvent(const std::string& input)
+{
+	m_draftText.clear();
+	submitMessage(input);
+}
+
+float Chat::clamp01(float v)
+{
+	return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
+}
+
+float Chat::easeOutCubic(float t)
+{
+	float inv = 1.0f - clamp01(t);
+	return 1.0f - inv * inv * inv;
+}
+
+float Chat::easeInOutQuad(float t)
+{
+	t = clamp01(t);
+	return (t < 0.5f) ? (2.0f * t * t) : (1.0f - ((-2.0f * t + 2.0f) * (-2.0f * t + 2.0f)) * 0.5f);
+}
+
+bool Chat::pointInRect(const ImVec2& p, const ImVec2& rMin, const ImVec2& rMax)
+{
+	return p.x >= rMin.x && p.x <= rMax.x && p.y >= rMin.y && p.y <= rMax.y;
+}

@@ -3,7 +3,7 @@
 #include "main.h"
 
 #define EXCEPTION_CHECK(env) \
-	if ((env)->ExceptionCheck()) \ 
+	if ((env)->ExceptionCheck()) \
 	{ \
 		(env)->ExceptionDescribe(); \
 		(env)->ExceptionClear(); \
@@ -20,6 +20,7 @@ public:
     void SetPauseState(bool pause);
     void ShowLoadingScreen();
     void HideLoadingScreen();
+    void DismissLoadingForLogin();
     void ShowTab();
     void HideTab();
     void SetTab(int id, char* names, int score, int pings);
@@ -43,10 +44,16 @@ public:
 	void ShowEditObject();
 	void HideEditObject();
 
+    // CEF
+    void CefOpen(const char* url, bool interactive);
+    void CefClose();
+    void CefEvalJs(const char* js);
+
     jobject activity;
     jmethodID s_setPauseState;
     jmethodID s_showLoadingScreen;
     jmethodID s_hideLoadingScreen;
+    jmethodID s_dismissLoadingForLogin;
     jmethodID s_ShowDialog;
     jmethodID s_showTab;
     jmethodID s_setTab;
@@ -57,4 +64,7 @@ public:
 	jmethodID s_exitGame;
 	jmethodID s_showEditObject;
 	jmethodID s_hideEditObject;
+    jmethodID s_cefOpen;
+    jmethodID s_cefClose;
+    jmethodID s_cefEvalJs;
 };
