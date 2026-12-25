@@ -303,19 +303,14 @@ static bool IsPointInMapButton(float x, float y)
 	return (dx * dx + dy * dy) <= (br * br * 1.25f);
 }
 
-static void OpenPauseMap()
-{
-#if !VER_x32
-	void* menuMgr = reinterpret_cast<void*>(g_libGTASA + 0xC1DE40);
-	CHook::CallFunction<void>(g_libGTASA + 0x517B30, menuMgr);            // CMenuManager::SwitchMenuOnAndOff()
-	CHook::CallFunction<void>(g_libGTASA + 0x5169A4, menuMgr, (int8_t)5); // CMenuManager::SwitchToNewScreen(5 = MAP)
-#endif
-}
+static volatile int g_nAllowMapFrames = 0;
 
 bool (*CWidgetRadar__IsHeldDown)(void* thiz);
 bool CWidgetRadar__IsHeldDown_hook(void* thiz)
 {
-	return false; // chặn chạm minimap góc dưới-trái tự mở map lớn
+	if (g_nAllowMapFrames > 0)
+		return CWidgetRadar__IsHeldDown(thiz);
+	return false; // chặn chạm minimap tự mở map lớn
 }
 
 static bool g_bRequestOpenMap = false;
@@ -333,10 +328,9 @@ void Render2dStuff()
     RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(rwRENDERSTATENARENDERSTATE));
     RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
 
-    if (g_bRequestOpenMap)
+    if (g_nAllowMapFrames > 0)
     {
-        g_bRequestOpenMap = false;
-        OpenPauseMap();
+        g_nAllowMapFrames--;
     }
 
     // Ẩn HUD gốc, chỉ vẽ minimap chữ nhật và tâm ngắm
@@ -695,11 +689,10 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 			return;
 		}
 
-		// Bấm nút tròn [Map] trên-trái để mở map lớn (xử lý bên luồng Render2dStuff)
+		// Bấm nút tròn [Map] trên-trái -> mở khóa WIDGET_RADAR trong ~12 frame và đẩy chạm xuống game để mở map gốc
 		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
-			if (type == 1) { // pop/release
-				g_bRequestOpenMap = true;
-			}
+			g_nAllowMapFrames = 12;
+			AND_TouchEvent(type, num, posX, posY);
 			return;
 		}
 

@@ -3,6 +3,7 @@ package com.samp.mobile.game.ui;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,8 +28,16 @@ public class CefManager {
     private String mCurrentUrl = "";
     private final List<String> mPendingJs = new ArrayList<>();
 
+    // Vùng chạm riêng cho nút tròn mở Menu trên hud.html khi đang ở chế độ xuyên chạm
+    private final RectF mHudTouchZone = new RectF();
+    private boolean mTrackingHudTouch = false;
+
     public CefManager(SAMP activity) {
         mActivity = activity;
+    }
+
+    private boolean isInsideHudTouchZone(float x, float y) {
+        return !mHudTouchZone.isEmpty() && mHudTouchZone.contains(x, y);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
@@ -38,13 +47,26 @@ public class CefManager {
         mWebView = new WebView(mActivity) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (!mInteractive) return false;
+                if (!mInteractive) {
+                    int action = ev.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        mTrackingHudTouch = isInsideHudTouchZone(ev.getX(), ev.getY());
+                        if (!mTrackingHudTouch) return false;
+                    } else if (!mTrackingHudTouch) {
+                        return false;
+                    }
+                    boolean handled = super.dispatchTouchEvent(ev);
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        mTrackingHudTouch = false;
+                    }
+                    return handled;
+                }
                 return super.dispatchTouchEvent(ev);
             }
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (!mInteractive) return false;
+                if (!mInteractive && !mTrackingHudTouch) return false;
                 return super.onTouchEvent(event);
             }
 
@@ -109,6 +131,7 @@ public class CefManager {
         mActivity.runOnUiThread(() -> {
             ensureWebView();
             mInteractive = interactive;
+            mTrackingHudTouch = false;
             mWebView.setFocusable(interactive);
             mWebView.setFocusableInTouchMode(interactive);
             mWebView.setClickable(interactive);
@@ -118,6 +141,7 @@ public class CefManager {
 
             String targetUrl = resolveUrl(rawUrl);
             if (!targetUrl.equals(mCurrentUrl) || !mPageLoaded) {
+                mHudTouchZone.setEmpty();
                 mPageLoaded = false;
                 mCurrentUrl = targetUrl;
                 mWebView.loadUrl(targetUrl);
@@ -160,6 +184,8 @@ public class CefManager {
         mActivity.runOnUiThread(() -> {
             if (mWebView == null) return;
             mPendingJs.clear();
+            mHudTouchZone.setEmpty();
+            mTrackingHudTouch = false;
             mPageLoaded = false;
             mCurrentUrl = "";
             mInteractive = false;
@@ -179,6 +205,8 @@ public class CefManager {
         mActivity.runOnUiThread(() -> {
             if (mWebView == null) return;
             mPendingJs.clear();
+            mHudTouchZone.setEmpty();
+            mTrackingHudTouch = false;
             if (mWebView.getParent() instanceof ViewGroup) {
                 ((ViewGroup) mWebView.getParent()).removeView(mWebView);
             }
@@ -202,6 +230,19 @@ public class CefManager {
         @JavascriptInterface
         public void close() {
             CefManager.this.close();
+        }
+
+        @JavascriptInterface
+        public void setHudTouchZone(float left, float top, float right, float bottom) {
+            mActivity.runOnUiThread(() -> mHudTouchZone.set(left, top, right, bottom));
+        }
+
+        @JavascriptInterface
+        public void clearHudTouchZone() {
+            mActivity.runOnUiThread(() -> {
+                mHudTouchZone.setEmpty();
+                mTrackingHudTouch = false;
+            });
         }
     }
 }
