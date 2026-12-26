@@ -147,7 +147,7 @@ void Render2dStuff_hook()
 static bool g_bDrawingMiniRadar = false;
 static bool g_bDrawingRadarMask = false;
 
-static void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
+void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
 {
     ImVec2 ds = pUI ? pUI->displaySize() : ImVec2(1920.0f, 1080.0f);
     rw = ds.x * 0.165f;
@@ -254,6 +254,15 @@ static bool IsInGameHUDVisible()
     return true;
 }
 
+bool GpsRoute_WorldToRadar(float wx, float wy, float& outX, float& outY)
+{
+    CVector2D in(wx, wy), out(0.0f, 0.0f);
+    CHook::CallFunction<void>("_ZN6CRadar37TransformRealWorldPointToRadarSpaceER9CVector2DRKS0_", &out, &in);
+    outX = out.x;
+    outY = out.y;
+    return true;
+}
+
 void DrawMiniRadarGTA5()
 {
     if (!IsInGameHUDVisible())
@@ -273,16 +282,15 @@ void DrawMiniRadarGTA5()
         CWidgetGta* wRadar = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
         if (wRadar)
         {
-            wRadar->m_RectScreen.left   = rx;
-            wRadar->m_RectScreen.top    = ry;
-            wRadar->m_RectScreen.right  = rx + rw;
-            wRadar->m_RectScreen.bottom = ry + rh;
-
-            // Chỉ giữ vùng chạm mở map lớn tại đúng nút tròn [Map] trên-trái
-            wRadar->m_RectPaddedScreen.left   = bx - br;
-            wRadar->m_RectPaddedScreen.top    = by - br;
-            wRadar->m_RectPaddedScreen.right  = bx + br;
-            wRadar->m_RectPaddedScreen.bottom = by + br;
+            float hitR = br * 1.25f;
+            wRadar->m_RectScreen.left         = bx - hitR;
+            wRadar->m_RectScreen.top          = by - hitR;
+            wRadar->m_RectScreen.right        = bx + hitR;
+            wRadar->m_RectScreen.bottom       = by + hitR;
+            wRadar->m_RectPaddedScreen.left   = bx - hitR;
+            wRadar->m_RectPaddedScreen.top    = by - hitR;
+            wRadar->m_RectPaddedScreen.right  = bx + hitR;
+            wRadar->m_RectPaddedScreen.bottom = by + hitR;
         }
     }
 
@@ -691,7 +699,7 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 
 		// Bấm nút tròn [Map] trên-trái -> mở khóa WIDGET_RADAR trong ~12 frame và đẩy chạm xuống game để mở map gốc
 		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
-			g_nAllowMapFrames = 12;
+			g_nAllowMapFrames = 30;
 			AND_TouchEvent(type, num, posX, posY);
 			return;
 		}

@@ -1,3 +1,4 @@
+#include "../game/gps_route.h"
 #include "../main.h"
 #include "../game/game.h"
 #include "netgame.h"
@@ -378,6 +379,25 @@ void CNetGame::Packet_Cef(Packet *pkt)
 			pJavaWrapper->CefEvalJs(js.c_str());
 			break;
 		}
+                case 4: // GPS Route (uint16 count + count * (float x, float y))
+                {
+                        uint16_t count = 0;
+                        if (!bs.Read(count)) return;
+                        if (count == 0) {
+                                GpsRoute_Clear();
+                                break;
+                        }
+                        if (count > 512) count = 512;
+                        std::vector<GpsRoutePoint> pts;
+                        pts.reserve(count);
+                        for (uint16_t i = 0; i < count; i++) {
+                                float gx = 0.0f, gy = 0.0f;
+                                if (!bs.Read(gx) || !bs.Read(gy)) break;
+                                pts.push_back({gx, gy});
+                        }
+                        GpsRoute_Set(pts);
+                        break;
+                }
 	}
 }
 

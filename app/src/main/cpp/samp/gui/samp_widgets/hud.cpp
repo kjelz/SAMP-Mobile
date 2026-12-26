@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "../../game/gps_route.h"
 #include "../../main.h"
 #include "../gui.h"
 #include "../../game/game.h"
@@ -501,6 +502,7 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
         {
             float br = ds.y * 0.029f;
+            GpsRoute_DrawOnImGui(renderer->m_drawList, sc);
             float bx = ds.x * 0.139f;
             float by = ds.y * 0.046f;
 
