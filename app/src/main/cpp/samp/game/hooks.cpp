@@ -282,15 +282,14 @@ void DrawMiniRadarGTA5()
         CWidgetGta* wRadar = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
         if (wRadar)
         {
-            float hitR = br * 1.25f;
-            wRadar->m_RectScreen.left         = bx - hitR;
-            wRadar->m_RectScreen.top          = by - hitR;
-            wRadar->m_RectScreen.right        = bx + hitR;
-            wRadar->m_RectScreen.bottom       = by + hitR;
-            wRadar->m_RectPaddedScreen.left   = bx - hitR;
-            wRadar->m_RectPaddedScreen.top    = by - hitR;
-            wRadar->m_RectPaddedScreen.right  = bx + hitR;
-            wRadar->m_RectPaddedScreen.bottom = by + hitR;
+            wRadar->m_RectScreen.left         = rx;
+            wRadar->m_RectScreen.top          = ry;
+            wRadar->m_RectScreen.right        = rx + rw;
+            wRadar->m_RectScreen.bottom       = ry + rh;
+            wRadar->m_RectPaddedScreen.left   = rx;
+            wRadar->m_RectPaddedScreen.top    = ry;
+            wRadar->m_RectPaddedScreen.right  = rx + rw;
+            wRadar->m_RectPaddedScreen.bottom = ry + rh;
         }
     }
 
@@ -698,11 +697,16 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 		}
 
 		// Bấm nút tròn [Map] trên-trái -> mở khóa WIDGET_RADAR trong ~12 frame và đẩy chạm xuống game để mở map gốc
-		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
-			g_nAllowMapFrames = 30;
-			AND_TouchEvent(type, num, posX, posY);
-			return;
-		}
+		static bool g_bMapTouchDown = false;
+            if (IsInGameHUDVisible() && ((type == 2 && IsPointInMapButton((float)posX, (float)posY)) || g_bMapTouchDown)) {
+                    if (type == 2) g_bMapTouchDown = true;
+                    if (type == 1) g_bMapTouchDown = false;
+                    g_nAllowMapFrames = 30;
+                    float mrx, mry, mrw, mrh;
+                    GetMiniRadarRect(mrx, mry, mrw, mrh);
+                    AND_TouchEvent(type, num, (int)(mrx + mrw * 0.5f), (int)(mry + mrh * 0.5f));
+                    return;
+            }
 
 		// Chặn chạm xuyên xuống radar/game khi bấm vào cụm [Chat] [Mic] [>>] hoặc khung Chat đang mở
 		ImVec2 touchPos((float)posX, (float)posY);
