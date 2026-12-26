@@ -313,14 +313,18 @@ static bool IsPointInMapButton(float x, float y)
 static volatile int g_nAllowMapFrames = 0;
 
 bool (*CWidgetRadar__IsHeldDown)(void* thiz);
+static bool g_bRequestOpenMap = false;
 bool CWidgetRadar__IsHeldDown_hook(void* thiz)
 {
-	if (g_nAllowMapFrames > 0)
-		return CWidgetRadar__IsHeldDown(thiz);
-	return false; // chặn chạm minimap tự mở map lớn
+        if (g_bRequestOpenMap)
+        {
+                g_bRequestOpenMap = false;
+                return true;
+        }
+        return false;
 }
 
-static bool g_bRequestOpenMap = false;
+
 
 void Render2dStuff()
 {
@@ -697,14 +701,8 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 		}
 
 		// Bấm nút tròn [Map] trên-trái -> mở khóa WIDGET_RADAR trong ~12 frame và đẩy chạm xuống game để mở map gốc
-		static bool g_bMapTouchDown = false;
-            if (IsInGameHUDVisible() && ((type == 2 && IsPointInMapButton((float)posX, (float)posY)) || g_bMapTouchDown)) {
-                    if (type == 2) g_bMapTouchDown = true;
-                    if (type == 1) g_bMapTouchDown = false;
-                    g_nAllowMapFrames = 30;
-                    float mrx, mry, mrw, mrh;
-                    GetMiniRadarRect(mrx, mry, mrw, mrh);
-                    AND_TouchEvent(type, num, (int)(mrx + mrw * 0.5f), (int)(mry + mrh * 0.5f));
+		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
+                    if (type == 1) g_bRequestOpenMap = true;
                     return;
             }
 
