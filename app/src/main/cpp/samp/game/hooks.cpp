@@ -1,3 +1,4 @@
+#include <dlfcn.h>
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
 #include <cmath>
@@ -256,10 +257,18 @@ static bool IsInGameHUDVisible()
 
 bool GpsRoute_WorldToRadar(float wx, float wy, float& outX, float& outY)
 {
+    static void (*fn)(CVector2D&, const CVector2D&) = nullptr;
+    static bool resolved = false;
+    if (!resolved) {
+        resolved = true;
+        void* h = dlopen("libGTASA.so", RTLD_NOLOAD);
+        if (h) fn = reinterpret_cast<void(*)(CVector2D&, const CVector2D&)>(dlsym(h, "_ZN6CRadar35TransformRealWorldPointToRadarSpaceER9CVector2DRKS0_"));
+        if (!fn) fn = reinterpret_cast<void(*)(CVector2D&, const CVector2D&)>(dlsym(RTLD_DEFAULT, "_ZN6CRadar35TransformRealWorldPointToRadarSpaceER9CVector2DRKS0_"));
+    }
+    if (!fn) return false;
     CVector2D in(wx, wy), out(0.0f, 0.0f);
-    CHook::CallFunction<void>("_ZN6CRadar37TransformRealWorldPointToRadarSpaceER9CVector2DRKS0_", &out, &in);
-    outX = out.x;
-    outY = out.y;
+    fn(out, in);
+    outX = out.x; outY = out.y;
     return true;
 }
 
@@ -317,8 +326,6 @@ static bool g_bRequestOpenMap = false;
 bool CWidgetRadar__IsHeldDown_hook(void* thiz)
 {
         return CWidgetRadar__IsHeldDown(thiz);
-}
-        return false;
 }
 
 
