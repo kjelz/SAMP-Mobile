@@ -337,6 +337,7 @@ void CNetGame::UpdateNetwork()
 	}
 }
 
+extern void ViceAddon_SetVehicleModel(uint16_t vehId, uint16_t am);
 void CNetGame::Packet_Cef(Packet *pkt)
 {
 	if (!pkt || !pJavaWrapper) return;
@@ -376,7 +377,7 @@ void CNetGame::Packet_Cef(Packet *pkt)
 			std::string js(jsLen, '\0');
 			if (!bs.Read(&js[0], jsLen)) return;
 
-			pJavaWrapper->CefEvalJs(js.c_str());
+			pJavaWrapper->CefEvalJs(js.c_str()); break; } case 10: { uint16_t vid=0, am=0; if(!bs.Read(vid) || !bs.Read(am)) return; ViceAddon_SetVehicleModel(vid, am);
 			break;
 		}
                 case 4: // GPS Route (uint16 count + count * (float x, float y))

@@ -470,7 +470,7 @@ void CGame::EnabledAutoAim()
 CVehicle* CGame::NewVehicle(int iVehicleType, float fX, float fY, float fZ, float fRotation, bool bAddSiren)
 {
 	bool bPreloaded = false;
-	if (m_bPreloadedVehicleModels[iVehicleType - 400] == true) {
+	if (iVehicleType >= 400 && iVehicleType <= 611 && m_bPreloadedVehicleModels[iVehicleType - 400] == true) {
 		bPreloaded = true;
 	}
 
