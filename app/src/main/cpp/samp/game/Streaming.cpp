@@ -21,7 +21,8 @@
 
 extern UI *pUI;
 
-bool CStreaming::TryLoadModel(int modelId) {
+static void ViceIndexSampImg(){extern char* g_pszStorage;if(!g_pszStorage)return;int img=2;for(int k=0;k<TOTAL_IMG_ARCHIVES;++k)if(strstr(CStreaming::ms_files[k].m_szName,"SAMP.IMG")){img=k;break;}int ids[512],ni=0;for(int i=12000;i<20000&&ni<512;++i)if(CModelInfo::GetModelInfo(i))ids[ni++]=i;if(!ni)return;char p[512];snprintf(p,512,"%stexdb/samp.img",g_pszStorage);FILE* f=fopen(p,"rb");if(!f)return;char h[4];uint32_t n=0;if(fread(h,1,4,f)!=4||memcmp(h,"VER2",4)||fread(&n,4,1,f)!=1||n>65535){fclose(f);return;}struct E{uint32_t o;uint16_t s,a;char nm[24];};int ok=0;for(uint32_t i=0;i<n;++i){E e{};if(fread(&e,32,1,f)!=1)break;char b[25];memcpy(b,e.nm,24);b[24]=0;size_t l=strlen(b);if(l<=4||b[l-4]!=46||(b[l-3]|32)!=100||(b[l-2]|32)!=102||(b[l-1]|32)!=102)continue;b[l-4]=0;uint32_t k=CKeyGen::GetUppercaseKey(b);for(int j=0;j<ni;++j){int id=ids[j];if(CModelInfo::GetModelInfo(id)->m_nKey==k){auto& x=CStreaming::GetInfo(id);if(!x.m_nCdSize){x.m_nImgId=(uint8)img;x.SetCdPosnAndSize(e.o,e.s);ok++;FLog("ViceImg:%s id=%d pos=%u sz=%u",b,id,e.o,e.s);}break;}}}fclose(f);FLog("ViceImg done n=%u ok=%d",n,ok);}
+bool CStreaming::TryLoadModel(int modelId) { static bool vi=false; if(!vi&&modelId>=12000){vi=true;ViceIndexSampImg();}
     auto& vInfo = CStreaming::GetInfo(modelId); auto* vMi = CModelInfo::GetModelInfo(modelId); FLog("TryLoadModel %d | mi=%p st=%d img=%d pos=%u sz=%u", modelId, vMi, (int)vInfo.m_nLoadState, (int)vInfo.m_nImgId, vInfo.m_nCdPosn, vInfo.m_nCdSize); if(!vInfo.IsLoaded() && (!vMi || vInfo.m_nCdSize == 0)) { FLog("TryLoadModel %d ABORT", modelId); return false; }
     if(!CStreaming::GetInfo(modelId).IsLoaded()) {
         FLog("TryLoadModel 1");
