@@ -1,3 +1,4 @@
+#include <strings.h>
 #include <dlfcn.h>
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
@@ -272,6 +273,9 @@ bool GpsRoute_WorldToRadar(float wx, float wy, float& outX, float& outY)
     return true;
 }
 
+static float g_origRadarCx=0.0f,g_origRadarCy=0.0f;
+static bool g_hasOrigRadar=false;
+
 void DrawMiniRadarGTA5()
 {
     if (!IsInGameHUDVisible())
@@ -286,25 +290,10 @@ void DrawMiniRadarGTA5()
     float bx = ds.x * 0.139f;
     float by = ds.y * 0.046f;
 
-    if (CTouchInterface::m_pWidgets)
-    {
-        CWidgetGta* wRadar = CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR];
-        if (wRadar)
-        {
-            wRadar->m_RectScreen.left         = rx;
-            wRadar->m_RectScreen.top          = ry;
-            wRadar->m_RectScreen.right        = rx + rw;
-            wRadar->m_RectScreen.bottom       = ry + rh;
-            wRadar->m_RectPaddedScreen.left   = rx;
-            wRadar->m_RectPaddedScreen.top    = ry;
-            wRadar->m_RectPaddedScreen.right  = rx + rw;
-            wRadar->m_RectPaddedScreen.bottom = ry + rh;
-        }
-    }
-
-    g_bDrawingMiniRadar = true;
-    CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv");
-    g_bDrawingMiniRadar = false;
+        CRect savedScreen, savedPadded; bool hasRadar=false; CWidgetGta* wRadar=CTouchInterface::m_pWidgets?CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]:nullptr;
+    if(wRadar){ savedScreen=wRadar->m_RectScreen; savedPadded=wRadar->m_RectPaddedScreen; hasRadar=true; if(savedScreen.right>savedScreen.left && savedScreen.bottom>savedScreen.top){ g_origRadarCx=(savedScreen.left+savedScreen.right)*0.5f; g_origRadarCy=(savedScreen.top+savedScreen.bottom)*0.5f; g_hasOrigRadar=true; } wRadar->m_RectScreen.left=rx; wRadar->m_RectScreen.top=ry; wRadar->m_RectScreen.right=rx+rw; wRadar->m_RectScreen.bottom=ry+rh; wRadar->m_RectPaddedScreen.left=rx; wRadar->m_RectPaddedScreen.top=ry; wRadar->m_RectPaddedScreen.right=rx+rw; wRadar->m_RectPaddedScreen.bottom=ry+rh; }
+    g_bDrawingMiniRadar=true; CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv"); g_bDrawingMiniRadar=false;
+    if(hasRadar){ wRadar->m_RectScreen=savedScreen; wRadar->m_RectPaddedScreen=savedPadded; }
 }
 
 static bool IsPointInMapButton(float x, float y)
@@ -320,6 +309,17 @@ static bool IsPointInMapButton(float x, float y)
 }
 
 static volatile int g_nAllowMapFrames = 0;
+
+static void* g_blockedRadarSprites[8]={}; static int g_blockedRadarSpriteCount=0;
+static bool IsBlockedRadarSprite(void* sp){ if(!sp) return false; for(int i=0;i<g_blockedRadarSpriteCount;++i) if(g_blockedRadarSprites[i]==sp) return true; return false; }
+void (*CSprite2d__SetTexture)(void* thiz,const char* name);
+void CSprite2d__SetTexture_hook(void* thiz,const char* name){ CSprite2d__SetTexture(thiz,name); if(thiz && name && (!strcasecmp(name,"radardisc")||!strcasecmp(name,"radarringplane")||!strcasecmp(name,"radardisc_rect"))){ if(!IsBlockedRadarSprite(thiz)&&g_blockedRadarSpriteCount<8) g_blockedRadarSprites[g_blockedRadarSpriteCount++]=thiz; } }
+void (*CSprite2d__DrawRect)(void* thiz,const void* rect,const void* color);
+void CSprite2d__DrawRect_hook(void* thiz,const void* rect,const void* color){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawRect(thiz,rect,color); }
+void (*CSprite2d__DrawRect4)(void* thiz,const void* rect,const void* c1,const void* c2,const void* c3,const void* c4);
+void CSprite2d__DrawRect4_hook(void* thiz,const void* rect,const void* c1,const void* c2,const void* c3,const void* c4){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawRect4(thiz,rect,c1,c2,c3,c4); }
+void (*CSprite2d__DrawXYWH)(void* thiz,float x,float y,float w,float h,void* color);
+void CSprite2d__DrawXYWH_hook(void* thiz,float x,float y,float w,float h,void* color){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawXYWH(thiz,x,y,w,h,color); }
 
 bool (*CWidgetRadar__IsHeldDown)(void* thiz);
 static bool g_bRequestOpenMap = false;
@@ -708,7 +708,8 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 		
 
 		// Chặn chạm xuyên xuống radar/game khi bấm vào cụm [Chat] [Mic] [>>] hoặc khung Chat đang mở
-		ImVec2 touchPos((float)posX, (float)posY);
+		            if(pGame && pGame->IsGameInputEnabled() && IsInGameHUDVisible() && g_hasOrigRadar){ float rx,ry,rw,rh; GetMiniRadarRect(rx,ry,rw,rh); static int s_radarTouchNum=-1; bool inMini=(posX>=rx && posX<=rx+rw && posY>=ry && posY<=ry+rh); if(type==2 && inMini){ s_radarTouchNum=num; AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } else if(s_radarTouchNum==num){ if(type==1) s_radarTouchNum=-1; AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } }
+            ImVec2 touchPos((float)posX, (float)posY);
 		bool hitTopLeftUI =
 			(pUI->chattoggle() && pUI->chattoggle()->visible() && pUI->chattoggle()->contains(touchPos)) ||
 			(pUI->voicebutton() && pUI->voicebutton()->visible() && pUI->voicebutton()->contains(touchPos)) ||
