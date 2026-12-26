@@ -22,7 +22,7 @@
 extern UI *pUI;
 
 bool CStreaming::TryLoadModel(int modelId) {
-    FLog("TryLoadModel %d", modelId);
+    auto& vInfo = CStreaming::GetInfo(modelId); auto* vMi = CModelInfo::GetModelInfo(modelId); FLog("TryLoadModel %d | mi=%p st=%d img=%d pos=%u sz=%u", modelId, vMi, (int)vInfo.m_nLoadState, (int)vInfo.m_nImgId, vInfo.m_nCdPosn, vInfo.m_nCdSize); if(!vInfo.IsLoaded() && (!vMi || vInfo.m_nCdSize == 0)) { FLog("TryLoadModel %d ABORT", modelId); return false; }
     if(!CStreaming::GetInfo(modelId).IsLoaded()) {
         FLog("TryLoadModel 1");
         CStreaming::RequestModel(modelId, STREAMING_GAME_REQUIRED | STREAMING_KEEP_IN_MEMORY);
@@ -244,7 +244,7 @@ int CStreaming::AddImageToList(char const* pFileName, bool bNotPlayerImg) {
     // free slot found, load the IMG file
     strcpy(ms_files[fileIndex].m_szName, pFileName);
     ms_files[fileIndex].m_StreamHandle = CdStreamOpen(pFileName);
-    ms_files[fileIndex].m_bNotPlayerImg = bNotPlayerImg;
+    ms_files[fileIndex].m_bNotPlayerImg = bNotPlayerImg; FLog("AddImageToList[%d]: %s handle=0x%x", fileIndex, pFileName, ms_files[fileIndex].m_StreamHandle);
     return fileIndex;
 }
 
