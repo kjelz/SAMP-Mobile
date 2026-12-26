@@ -3,7 +3,8 @@
 #include "netgame.h"
 #include "vehiclepool.h"
 #include "../game/Models/ModelInfo.h"
-static uint16_t g_vehAddonModels[MAX_VEHICLES]={}; static NEW_VEHICLE g_vehLastNew[MAX_VEHICLES]={}; static bool g_vehHasLastNew[MAX_VEHICLES]={}; extern CNetGame* pNetGame; void ViceAddon_SetVehicleModel(uint16_t vehId, uint16_t am){ if(vehId>=MAX_VEHICLES) return; g_vehAddonModels[vehId]=am; if(am==0 || !pNetGame || !pNetGame->GetVehiclePool()) return; if(am>=CModelInfo::NUM_MODEL_INFOS || !CModelInfo::GetModelInfo(am)) return; CVehiclePool* pool=pNetGame->GetVehiclePool(); if(pool->GetSlotState(vehId) && g_vehHasLastNew[vehId]){ CVehicle* cur=pool->GetAt(vehId); if(cur && cur->m_pVehicle && cur->m_pVehicle->m_nModelIndex==am) return; NEW_VEHICLE nv=g_vehLastNew[vehId]; nv.iVehicleType=am; pool->New(&nv); } }
+#include "../game/Streaming.h"
+static uint16_t g_vehAddonModels[MAX_VEHICLES]={}; static NEW_VEHICLE g_vehLastNew[MAX_VEHICLES]={}; static bool g_vehHasLastNew[MAX_VEHICLES]={}; extern CNetGame* pNetGame; void ViceAddon_SetVehicleModel(uint16_t vehId, uint16_t am){ if(vehId>=MAX_VEHICLES) return; g_vehAddonModels[vehId]=am; if(am==0 || !pNetGame || !pNetGame->GetVehiclePool()) return; if(am>=CModelInfo::NUM_MODEL_INFOS || !CModelInfo::GetModelInfo(am)) return; CVehiclePool* pool=pNetGame->GetVehiclePool(); if(pool->GetSlotState(vehId) && g_vehHasLastNew[vehId]){ CVehicle* cur=pool->GetAt(vehId); if(cur && cur->m_pVehicle && cur->m_pVehicle->m_nModelIndex==am) return; NEW_VEHICLE nv=g_vehLastNew[vehId]; pool->New(&nv); } }
 
 extern CGame* pGame;
 extern CNetGame* pNetGame;
@@ -37,7 +38,7 @@ bool CVehiclePool::New(NEW_VEHICLE* new_veh)
         Delete(new_veh->VehicleID);
     }
 
-    g_vehLastNew[new_veh->VehicleID]=*new_veh; g_vehHasLastNew[new_veh->VehicleID]=true; int useType=new_veh->iVehicleType; if(new_veh->VehicleID<MAX_VEHICLES && g_vehAddonModels[new_veh->VehicleID]!=0){ int am=g_vehAddonModels[new_veh->VehicleID]; if(am<CModelInfo::NUM_MODEL_INFOS && CModelInfo::GetModelInfo(am)) useType=am; } CVehicle* pNewVehicle = pGame->NewVehicle(
+    g_vehLastNew[new_veh->VehicleID]=*new_veh; g_vehHasLastNew[new_veh->VehicleID]=true; int useType=new_veh->iVehicleType; if(new_veh->VehicleID<MAX_VEHICLES && g_vehAddonModels[new_veh->VehicleID]!=0){ int am=g_vehAddonModels[new_veh->VehicleID]; if(am<CModelInfo::NUM_MODEL_INFOS && CModelInfo::GetModelInfo(am) && CStreaming::TryLoadModel(am)) useType=am; } CVehicle* pNewVehicle = pGame->NewVehicle(
             useType,
             new_veh->vecPos.x,
             new_veh->vecPos.y,
