@@ -275,6 +275,7 @@ bool GpsRoute_WorldToRadar(float wx, float wy, float& outX, float& outY)
 
 static float g_origRadarCx=0.0f,g_origRadarCy=0.0f;
 static bool g_hasOrigRadar=false;
+static volatile int g_nAllowMapFrames = 0;
 
 void DrawMiniRadarGTA5()
 {
@@ -308,10 +309,10 @@ static bool IsPointInMapButton(float x, float y)
 	return (dx * dx + dy * dy) <= (br * br * 1.25f);
 }
 
-static volatile int g_nAllowMapFrames = 0;
+
 
 static void* g_blockedRadarSprites[8]={}; static int g_blockedRadarSpriteCount=0;
-static bool IsBlockedRadarSprite(void* sp){ if(!sp) return false; for(int i=0;i<g_blockedRadarSpriteCount;++i) if(g_blockedRadarSprites[i]==sp) return true; return false; }
+static bool IsBlockedRadarSprite(void* sp){ if(!sp) return false; for(int i=0;i<g_blockedRadarSpriteCount;++i) if(g_blockedRadarSprites[i]==sp) return true; CSprite2d* cs=reinterpret_cast<CSprite2d*>(sp); if(cs->m_pTexture && cs->m_pTexture->name[0]){ const char* n=cs->m_pTexture->name; if(!strcasecmp(n,"radardisc")||!strcasecmp(n,"radarringplane")||!strcasecmp(n,"radardisc_rect")||!strcasecmp(n,"radar_frame")) return true; } return false; }
 void (*CSprite2d__SetTexture)(void* thiz,const char* name);
 void CSprite2d__SetTexture_hook(void* thiz,const char* name){ CSprite2d__SetTexture(thiz,name); if(thiz && name && (!strcasecmp(name,"radardisc")||!strcasecmp(name,"radarringplane")||!strcasecmp(name,"radardisc_rect"))){ if(!IsBlockedRadarSprite(thiz)&&g_blockedRadarSpriteCount<8) g_blockedRadarSprites[g_blockedRadarSpriteCount++]=thiz; } }
 void (*CSprite2d__DrawRect)(void* thiz,const void* rect,const void* color);
