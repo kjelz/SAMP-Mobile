@@ -500,9 +500,8 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
 
         // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>] (tự ẩn khi mở chat)
         if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
-        {
-            float br = ds.y * 0.029f;
-            GpsRoute_DrawOnImGui(renderer->m_drawList, sc);
+        { GpsRoute_DrawOnImGui(renderer->m_drawList, sc); } if (false) { float br = ds.y * 0.029f;
+            
             float bx = ds.x * 0.139f;
             float by = ds.y * 0.046f;
 

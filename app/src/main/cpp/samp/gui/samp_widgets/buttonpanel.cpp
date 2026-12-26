@@ -67,7 +67,7 @@ ButtonPanel::PanelGeometry ButtonPanel::computeGeometry() const
 
 	// Khớp hàng ngang & kích thước với [Chat] [Mic] [Map]
 	g.toggleRadius = ds.y * 0.029f;
-	g.toggleCenter = ImVec2(ds.x * 0.190f, ds.y * 0.046f);
+	g.toggleCenter = ImVec2(ds.x * 0.139f, ds.y * 0.046f);
 
 	// Bảng kính mờ 3x3 xổ dọc ngay bên dưới cụm nút trên-trái
 	const float pad = 8.0f * sc;

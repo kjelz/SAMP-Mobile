@@ -316,11 +316,8 @@ bool (*CWidgetRadar__IsHeldDown)(void* thiz);
 static bool g_bRequestOpenMap = false;
 bool CWidgetRadar__IsHeldDown_hook(void* thiz)
 {
-        if (g_bRequestOpenMap)
-        {
-                g_bRequestOpenMap = false;
-                return true;
-        }
+        return CWidgetRadar__IsHeldDown(thiz);
+}
         return false;
 }
 
@@ -701,10 +698,7 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 		}
 
 		// Bấm nút tròn [Map] trên-trái -> mở khóa WIDGET_RADAR trong ~12 frame và đẩy chạm xuống game để mở map gốc
-		if (IsInGameHUDVisible() && IsPointInMapButton((float)posX, (float)posY)) {
-                    if (type == 1) g_bRequestOpenMap = true;
-                    return;
-            }
+		
 
 		// Chặn chạm xuyên xuống radar/game khi bấm vào cụm [Chat] [Mic] [>>] hoặc khung Chat đang mở
 		ImVec2 touchPos((float)posX, (float)posY);
