@@ -2140,7 +2140,8 @@ void CPhysical__RemoveAndAdd_hook(CPhysical* thiz)
 }
 
 static VehicleAudioPropertiesStruct (*CAEVehicleAudioEntity__GetVehicleAudioSettings_orig)(uintptr_t, int16_t)=nullptr;
-static VehicleAudioPropertiesStruct CAEVehicleAudioEntity__GetVehicleAudioSettings_vice(uintptr_t t, int16_t id){ if(id<400||id>611) id=445; return reinterpret_cast<const VehicleAudioPropertiesStruct*>(g_libGTASA + 0x74C928)[id - 400]; }
+static VehicleAudioPropertiesStruct CAEVehicleAudioEntity__GetVehicleAudioSettings_vice(uintptr_t t, int16_t id){ if(id<400||id>611) id=411; return reinterpret_cast<const VehicleAudioPropertiesStruct*>(g_libGTASA + 0x74C928)[id - 400]; }
+static void (*CAEVehicleAudioEntity__Initialise_orig)(uintptr_t, CEntityGTA*)=nullptr; static void CAEVehicleAudioEntity__Initialise_vice(uintptr_t t, CEntityGTA* e){ uint16_t o=0; if(e && (e->m_nModelIndex<400||e->m_nModelIndex>611)){ o=e->m_nModelIndex; e->m_nModelIndex=411; } CAEVehicleAudioEntity__Initialise_orig(t,e); if(o) e->m_nModelIndex=o; }
 void InstallHooks()
 {
     // Minimap chữ nhật
@@ -2150,6 +2151,7 @@ void InstallHooks()
 #if !VER_x32
     CHook::InlineHook("_ZN12CWidgetRadar10IsHeldDownEv", &CWidgetRadar__IsHeldDown_hook, &CWidgetRadar__IsHeldDown);
     CHook::Redirect("_ZN21CAEVehicleAudioEntity23GetVehicleAudioSettingsEs", &CAEVehicleAudioEntity__GetVehicleAudioSettings_vice);
+    CHook::InlineHook("_ZN21CAEVehicleAudioEntity10InitialiseEP7CEntity", &CAEVehicleAudioEntity__Initialise_vice, &CAEVehicleAudioEntity__Initialise_orig);
 #endif
 
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
