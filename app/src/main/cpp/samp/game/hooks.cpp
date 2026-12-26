@@ -274,7 +274,7 @@ bool GpsRoute_WorldToRadar(float wx, float wy, float& outX, float& outY)
 }
 
 static float g_origRadarCx=0.0f,g_origRadarCy=0.0f;
-static bool g_hasOrigRadar=false;
+static bool g_hasOrigRadar=false; static CRect g_origRadarScreen, g_origRadarPadded;
 static volatile int g_nAllowMapFrames = 0;
 
 void DrawMiniRadarGTA5()
@@ -292,9 +292,9 @@ void DrawMiniRadarGTA5()
     float by = ds.y * 0.046f;
 
         CRect savedScreen, savedPadded; bool hasRadar=false; CWidgetGta* wRadar=CTouchInterface::m_pWidgets?CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]:nullptr;
-    if(wRadar){ savedScreen=wRadar->m_RectScreen; savedPadded=wRadar->m_RectPaddedScreen; hasRadar=true; if(savedScreen.right!=savedScreen.left && savedScreen.bottom!=savedScreen.top){ g_origRadarCx=(savedScreen.left+savedScreen.right)*0.5f; g_origRadarCy=(savedScreen.top+savedScreen.bottom)*0.5f; g_hasOrigRadar=true; } wRadar->m_RectScreen.left=rx; wRadar->m_RectScreen.top=ry; wRadar->m_RectScreen.right=rx+rw; wRadar->m_RectScreen.bottom=ry+rh; wRadar->m_RectPaddedScreen.left=rx; wRadar->m_RectPaddedScreen.top=ry; wRadar->m_RectPaddedScreen.right=rx+rw; wRadar->m_RectPaddedScreen.bottom=ry+rh; }
+    if(wRadar){ savedScreen=wRadar->m_RectScreen; savedPadded=wRadar->m_RectPaddedScreen; hasRadar=true; if(!g_hasOrigRadar && savedScreen.left>-1000.0f && savedScreen.right!=savedScreen.left && savedScreen.bottom!=savedScreen.top){ g_origRadarScreen=savedScreen; g_origRadarPadded=savedPadded; g_origRadarCx=(savedScreen.left+savedScreen.right)*0.5f; g_origRadarCy=(savedScreen.top+savedScreen.bottom)*0.5f; g_hasOrigRadar=true; } wRadar->m_RectScreen.left=rx; wRadar->m_RectScreen.top=ry; wRadar->m_RectScreen.right=rx+rw; wRadar->m_RectScreen.bottom=ry+rh; wRadar->m_RectPaddedScreen.left=rx; wRadar->m_RectPaddedScreen.top=ry; wRadar->m_RectPaddedScreen.right=rx+rw; wRadar->m_RectPaddedScreen.bottom=ry+rh; }
     if(g_nAllowMapFrames>0) --g_nAllowMapFrames; g_bDrawingMiniRadar=true; CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv"); g_bDrawingMiniRadar=false;
-    if(hasRadar){ wRadar->m_RectScreen=savedScreen; wRadar->m_RectPaddedScreen=savedPadded; }
+    if(hasRadar){ if(g_nAllowMapFrames>0 && g_hasOrigRadar){ wRadar->m_RectScreen=g_origRadarScreen; wRadar->m_RectPaddedScreen=g_origRadarPadded; } else { wRadar->m_RectScreen.left=wRadar->m_RectScreen.top=wRadar->m_RectScreen.right=wRadar->m_RectScreen.bottom=-9999.f; wRadar->m_RectPaddedScreen=wRadar->m_RectScreen; } }
 }
 
 static bool IsPointInMapButton(float x, float y)
@@ -709,7 +709,7 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 		
 
 		// Chặn chạm xuyên xuống radar/game khi bấm vào cụm [Chat] [Mic] [>>] hoặc khung Chat đang mở
-		            if(pGame && pGame->IsGameInputEnabled() && IsInGameHUDVisible() && g_hasOrigRadar){ float rx,ry,rw,rh; GetMiniRadarRect(rx,ry,rw,rh); static int s_radarTouchNum=-1; bool inMini=(posX>=rx && posX<=rx+rw && posY>=ry && posY<=ry+rh); if(type==2 && inMini){ s_radarTouchNum=num; g_nAllowMapFrames=30; AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } else if(s_radarTouchNum==num){ g_nAllowMapFrames=30; if(type==1) s_radarTouchNum=-1; AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } }
+		            if(pGame && pGame->IsGameInputEnabled() && IsInGameHUDVisible() && g_hasOrigRadar){ float rx,ry,rw,rh; GetMiniRadarRect(rx,ry,rw,rh); static int s_radarTouchNum=-1; bool inMini=(posX>=rx && posX<=rx+rw && posY>=ry && posY<=ry+rh); if(type==2 && inMini){ s_radarTouchNum=num; g_nAllowMapFrames=30; if(CTouchInterface::m_pWidgets && CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]){ CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]->m_RectScreen=g_origRadarScreen; CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]->m_RectPaddedScreen=g_origRadarPadded; } AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } else if(s_radarTouchNum==num){ g_nAllowMapFrames=30; if(CTouchInterface::m_pWidgets && CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]){ CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]->m_RectScreen=g_origRadarScreen; CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]->m_RectPaddedScreen=g_origRadarPadded; } if(type==1) s_radarTouchNum=-1; AND_TouchEvent(type,num,(int)g_origRadarCx,(int)g_origRadarCy); return; } }
             ImVec2 touchPos((float)posX, (float)posY);
 		bool hitTopLeftUI =
 			(pUI->chattoggle() && pUI->chattoggle()->visible() && pUI->chattoggle()->contains(touchPos)) ||
