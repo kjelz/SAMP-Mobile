@@ -57,8 +57,8 @@ public class MainActivity extends AppCompatActivity {
         SAMPServerInfo onlyServer = new SAMPServerInfo();
         onlyServer.setId(0);
         onlyServer.setServerName(Config.SERVER_NAME);
-        onlyServer.setAddress(Config.SERVER_IP);
-        onlyServer.setPort(Config.SERVER_PORT);
+        onlyServer.setAddress(Config.getServerIp());
+        onlyServer.setPort(Config.getServerPort());
         onlyServer.setServerStatus(SAMPServerInfo.Status.ONLINE);
         mServersList.add(onlyServer);
 

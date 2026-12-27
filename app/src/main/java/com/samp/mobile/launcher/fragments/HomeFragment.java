@@ -120,7 +120,7 @@ public class HomeFragment extends Fragment {
                 return remoteHost.trim();
             }
         }
-        return Config.SERVER_IP != null ? Config.SERVER_IP.trim() : "";
+        return Config.getServerIp() != null ? Config.getServerIp().trim() : "";
     }
 
     private int resolveServerPort() {
@@ -130,7 +130,7 @@ public class HomeFragment extends Fragment {
                 return remotePort;
             }
         }
-        return Config.SERVER_PORT;
+        return Config.getServerPort();
     }
 
     private String resolveServerName() {
