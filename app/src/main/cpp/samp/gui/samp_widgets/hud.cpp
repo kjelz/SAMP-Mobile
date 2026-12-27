@@ -534,5 +534,5 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
     }
 
     // Đồng hồ tốc độ NFS (chỉ hiện khi động cơ xe đang nổ)
-    drawSpeedometer(renderer, sc);
+    // drawSpeedometer(renderer, sc);
 }
