@@ -322,6 +322,9 @@ void CNetGame::UpdateNetwork()
             case 220:
                 Packet_Cef(pkt);
                 break;
+            case 221:
+                ViceAuth_HandlePacket(pkt, m_pRakClient);
+                break;
 
             case 251:
                 Packet_CustomRPC(pkt);
@@ -338,6 +341,26 @@ void CNetGame::UpdateNetwork()
 }
 
 extern void ViceAddon_SetVehicleModel(uint16_t vehId, uint16_t am);
+static void ViceAuth_HandlePacket(Packet *pkt, RakClientInterface *rak){
+    if(!pkt||!rak) return;
+    RakNet::BitStream bs((unsigned char*)pkt->data, pkt->length, false);
+    bs.IgnoreBits(8);
+    uint8_t sub=0; uint32_t nonce=0;
+    if(!bs.Read(sub)||sub!=250||!bs.Read(nonce)) return;
+    uint8_t platform=2; uint16_t ver=100;
+    uint32_t h=nonce^0x56525031u;
+    h=((h<<5)|(h>>27))^((uint32_t)platform*0x45D9F3Bu);
+    h=((h<<11)|(h>>21))+((uint32_t)ver^0x9E3779B9u);
+    h^=(h>>16);
+    RakNet::BitStream out;
+    out.Write((uint8_t)221);
+    out.Write((uint8_t)251);
+    out.Write(platform);
+    out.Write(ver);
+    out.Write(h);
+    rak->Send(&out, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+}
+
 void CNetGame::Packet_Cef(Packet *pkt)
 {
 	if (!pkt || !pJavaWrapper) return;
