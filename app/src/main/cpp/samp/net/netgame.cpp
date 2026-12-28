@@ -13,6 +13,7 @@
 #include "../voice_new/SpeakerList.h"
 #include "../voice_new/Network.h"
 #include "java/jniutil.h"
+static void ViceAuth_HandlePacket(Packet *pkt, RakClientInterface *rak);
 
 static void ViceClothes_Apply(CPlayerPool* pPool, uint16_t subjectId, uint8_t slot, const std::string& dff, const std::string& txd)
 {
