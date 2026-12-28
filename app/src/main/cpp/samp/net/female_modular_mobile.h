@@ -12,8 +12,16 @@
 #include <string>
 #include <vector>
 
-#define VFM_LOGI(...) __android_log_print(ANDROID_LOG_INFO,  "ViceFemaleMob", __VA_ARGS__)
-#define VFM_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "ViceFemaleMob", __VA_ARGS__)
+#include <cstdarg>
+static void VfmLogToFile(const char* fmt, ...) {
+    FILE* lf = fopen("/storage/emulated/0/Android/data/com.vicerp.mobile/files/female_mob.log", "a");
+    if (!lf) lf = fopen("/sdcard/Android/data/com.vicerp.mobile/files/female_mob.log", "a");
+    if (!lf) return;
+    va_list ap; va_start(ap, fmt); vfprintf(lf, fmt, ap); va_end(ap);
+    fputc('\n', lf); fflush(lf); fclose(lf);
+}
+#define VFM_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO,  "ViceFemaleMob", __VA_ARGS__); VfmLogToFile(__VA_ARGS__); } while(0)
+#define VFM_LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, "ViceFemaleMob", __VA_ARGS__); VfmLogToFile(__VA_ARGS__); } while(0)
 
 namespace ViceFemaleMob {
 
@@ -166,25 +174,12 @@ static std::string ResolveFemaleFile(const std::string& fileName) {
 }
 
 static int EnsurePrivateTxd(const std::string& txdName) {
+    // Safe v5: only use FindTxdSlot (AddTxdSlot/LoadTxd on GTA:SA Android 2.10 differ in signature -> SIGSEGV)
     if (!g_sym.findTxd) return -1;
     std::string clean = (txdName.empty() || txdName == "default" || txdName == "none") ? "nurgrl3" : txdName;
-    std::string privName = "vrp_" + clean;
-    int slot = g_sym.findTxd(privName.c_str());
-    if (slot >= 0) return slot;
-
-    if (g_sym.addTxd && g_sym.loadTxd) {
-        std::string path = ResolveFemaleFile(clean + ".txd");
-        if (!path.empty()) {
-            slot = g_sym.addTxd(privName.c_str());
-            if (slot >= 0) {
-                g_sym.loadTxd(slot, path.c_str());
-                if (g_sym.addRefTxd) g_sym.addRefTxd(slot);
-                VFM_LOGI("Loaded PRIVATE TXD %s -> slot %d (%s)", path.c_str(), slot, privName.c_str());
-                return slot;
-            }
-        }
-    }
-    return g_sym.findTxd(clean.c_str());
+    int slot = g_sym.findTxd(clean.c_str());
+    VFM_LOGI("FindTxdSlot(%s) -> %d", clean.c_str(), slot);
+    return slot;
 }
 
 static std::vector<void*> LoadFreshAtomics(const std::string& dffName, const std::string& txdName) {
@@ -231,10 +226,12 @@ static std::vector<void*> LoadFreshAtomics(const std::string& dffName, const std
     auto& buf = rit->second;
     struct RwMem { uint8_t* start; uint32_t len; } mem = { buf.data(), (uint32_t)buf.size() };
     void* clump = nullptr;
+    VFM_LOGI("Step: streamOpen %s (%u bytes)", dffName.c_str(), (unsigned)buf.size());
     void* s = g_sym.streamOpen(3, 1, &mem);
     if (s) {
         uint32_t chunkLen = 0, chunkVer = 0;
         if (g_sym.findChunk(s, 0x10, &chunkLen, &chunkVer)) {
+            VFM_LOGI("Step: clumpRead %s len=%u ver=0x%X", dffName.c_str(), chunkLen, chunkVer);
             clump = g_sym.clumpRead(s);
         } else {
             VFM_LOGE("rwID_CLUMP not found in %s.dff", dffName.c_str());
@@ -244,6 +241,7 @@ static std::vector<void*> LoadFreshAtomics(const std::string& dffName, const std
 
     if (txdPushed) g_sym.popTxd();
 
+    if (!clump) { VFM_LOGE("clumpRead returned NULL for %s", dffName.c_str()); return {}; }
     auto atomics = GetAllAtomics(clump);
     for (void* a : atomics) {
         if (clump && g_sym.remAtomic) g_sym.remAtomic(clump, a);
@@ -323,6 +321,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
         for (size_t k = 0; k < atomics.size(); k++) {
             void* a = atomics[k];
             if (!a) continue;
+            VFM_LOGI("Step: attach atomic[%d]=%p hier=%p frame=%p", (int)k, a, hier, baseFrame);
             if (hier && g_sym.skinSetHier) g_sym.skinSetHier(a, hier);
             if (baseFrame) SetAtomicParent(a, baseFrame);
             g_sym.addAtomic(st.clump, a);
