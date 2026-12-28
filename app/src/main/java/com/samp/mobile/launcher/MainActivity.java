@@ -40,6 +40,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FemaleAssetSync.startAsync(this);
         setContentView(R.layout.activity_main);
         enableImmersiveFullscreen();
 
