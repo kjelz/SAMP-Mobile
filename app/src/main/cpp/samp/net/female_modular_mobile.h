@@ -28,6 +28,9 @@ typedef int   (*tRwStreamFindChunk)(void* stream, uint32_t type, uint32_t* len, 
 typedef void* (*tRpClumpStreamRead)(void* stream);
 typedef void  (*tVoidFn)();
 typedef int   (*tFindTxdSlot)(const char* name);
+typedef int   (*tAddTxdSlot)(const char* name);
+typedef bool  (*tLoadTxd)(int slot, const char* path);
+typedef void  (*tAddRefTxd)(int slot);
 typedef void  (*tSetCurrentTxd)(int slot);
 
 struct Sym {
@@ -46,17 +49,21 @@ struct Sym {
     tVoidFn            pushTxd     = nullptr;
     tVoidFn            popTxd      = nullptr;
     tFindTxdSlot       findTxd     = nullptr;
+    tAddTxdSlot        addTxd      = nullptr;
+    tLoadTxd           loadTxd     = nullptr;
+    tAddRefTxd         addRefTxd   = nullptr;
     tSetCurrentTxd     setTxd      = nullptr;
 };
 
 static Sym g_sym;
-static std::map<std::string, void*> g_partAtomicCache;
-static std::map<void*, uint16_t>    g_atomicOwner;
+static std::map<std::string, std::vector<uint8_t>> g_rawDffCache;
+static std::map<void*, uint16_t> g_atomicOwner;
 
 struct PedState {
     void* clump = nullptr;
     void* origAtomic = nullptr;
     void* activeAtomic[4] = { nullptr, nullptr, nullptr, nullptr };
+    std::vector<void*> extraAtomics;
     bool  origRemoved = false;
 };
 
@@ -86,8 +93,11 @@ static bool EnsureSyms() {
 
     g_sym.pushTxd = (tVoidFn)dlsym(h, "_ZN9CTxdStore14PushCurrentTxdEv");
     g_sym.popTxd  = (tVoidFn)dlsym(h, "_ZN9CTxdStore13PopCurrentTxdEv");
-    g_sym.findTxd = (tFindTxdSlot)dlsym(h, "_ZN9CTxdStore11FindTxdSlotEPKc");
-    g_sym.setTxd  = (tSetCurrentTxd)dlsym(h, "_ZN9CTxdStore13SetCurrentTxdEi");
+    g_sym.findTxd   = (tFindTxdSlot)dlsym(h, "_ZN9CTxdStore11FindTxdSlotEPKc");
+    g_sym.addTxd    = (tAddTxdSlot)dlsym(h, "_ZN9CTxdStore10AddTxdSlotEPKc");
+    g_sym.loadTxd   = (tLoadTxd)dlsym(h, "_ZN9CTxdStore7LoadTxdEiPKc");
+    g_sym.addRefTxd = (tAddRefTxd)dlsym(h, "_ZN9CTxdStore6AddRefEi");
+    g_sym.setTxd    = (tSetCurrentTxd)dlsym(h, "_ZN9CTxdStore13SetCurrentTxdEi");
 
     g_sym.ok = g_sym.clumpForAll && g_sym.addAtomic && g_sym.remAtomic &&
                g_sym.streamOpen  && g_sym.streamClose && g_sym.findChunk && g_sym.clumpRead;
@@ -129,55 +139,88 @@ static void* GetFirstAtomic(void* clump) {
     return res;
 }
 
-static void* LoadPartAtomic(const std::string& dffName, const std::string& txdName) {
-    if (dffName.empty() || dffName == "none" || dffName == "hide") return nullptr;
-    auto it = g_partAtomicCache.find(dffName);
-    if (it != g_partAtomicCache.end()) {
-        void* base = it->second;
-        if (!base) return nullptr;
-        return g_sym.atomicClone ? g_sym.atomicClone(base) : base;
-    }
+static void* GrabAllAtomicsCb(void* atomic, void* data) {
+    auto* out = (std::vector<void*>*)data;
+    if (atomic) out->push_back(atomic);
+    return atomic;
+}
 
+static std::vector<void*> GetAllAtomics(void* clump) {
+    std::vector<void*> out;
+    if (!clump || !g_sym.clumpForAll) return out;
+    g_sym.clumpForAll(clump, GrabAllAtomicsCb, &out);
+    return out;
+}
+
+static std::string ResolveFemaleFile(const std::string& fileName) {
     const char* prefixes[] = {
         "/storage/emulated/0/Android/data/com.vicerp.mobile/files/female/",
         "/sdcard/Android/data/com.vicerp.mobile/files/female/"
     };
-    FILE* f = nullptr;
-    std::string usedPath;
     for (int i = 0; i < 2; i++) {
-        std::string p = std::string(prefixes[i]) + dffName + ".dff";
-        f = fopen(p.c_str(), "rb");
-        if (f) { usedPath = p; break; }
+        std::string p = std::string(prefixes[i]) + fileName;
+        FILE* f = fopen(p.c_str(), "rb");
+        if (f) { fclose(f); return p; }
     }
-    if (!f) {
-        VFM_LOGE("Missing DFF: %s.dff", dffName.c_str());
-        g_partAtomicCache[dffName] = nullptr;
-        return nullptr;
-    }
+    return "";
+}
 
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz <= 0 || sz > 8 * 1024 * 1024) {
+static int EnsurePrivateTxd(const std::string& txdName) {
+    if (!g_sym.findTxd) return -1;
+    std::string clean = (txdName.empty() || txdName == "default" || txdName == "none") ? "nurgrl3" : txdName;
+    std::string privName = "vrp_" + clean;
+    int slot = g_sym.findTxd(privName.c_str());
+    if (slot >= 0) return slot;
+
+    if (g_sym.addTxd && g_sym.loadTxd) {
+        std::string path = ResolveFemaleFile(clean + ".txd");
+        if (!path.empty()) {
+            slot = g_sym.addTxd(privName.c_str());
+            if (slot >= 0) {
+                g_sym.loadTxd(slot, path.c_str());
+                if (g_sym.addRefTxd) g_sym.addRefTxd(slot);
+                VFM_LOGI("Loaded PRIVATE TXD %s -> slot %d (%s)", path.c_str(), slot, privName.c_str());
+                return slot;
+            }
+        }
+    }
+    return g_sym.findTxd(clean.c_str());
+}
+
+static std::vector<void*> LoadFreshAtomics(const std::string& dffName, const std::string& txdName) {
+    if (dffName.empty() || dffName == "none" || dffName == "hide") return {};
+
+    auto rit = g_rawDffCache.find(dffName);
+    if (rit == g_rawDffCache.end()) {
+        std::string usedPath = ResolveFemaleFile(dffName + ".dff");
+        if (usedPath.empty()) {
+            VFM_LOGE("Missing DFF: %s.dff", dffName.c_str());
+            return {};
+        }
+        FILE* f = fopen(usedPath.c_str(), "rb");
+        if (!f) return {};
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz <= 0 || sz > 16 * 1024 * 1024) {
+            fclose(f);
+            VFM_LOGE("Invalid DFF size (%ld): %s", sz, usedPath.c_str());
+            return {};
+        }
+        std::vector<uint8_t> buf((size_t)sz);
+        size_t got = fread(buf.data(), 1, (size_t)sz, f);
         fclose(f);
-        VFM_LOGE("Invalid DFF size (%ld): %s", sz, usedPath.c_str());
-        g_partAtomicCache[dffName] = nullptr;
-        return nullptr;
-    }
-
-    std::vector<uint8_t> buf((size_t)sz);
-    size_t got = fread(buf.data(), 1, (size_t)sz, f);
-    fclose(f);
-    if (got != (size_t)sz) {
-        VFM_LOGE("Short read for %s", usedPath.c_str());
-        return nullptr;
+        if (got != (size_t)sz) {
+            VFM_LOGE("Short read for %s", usedPath.c_str());
+            return {};
+        }
+        rit = g_rawDffCache.emplace(dffName, std::move(buf)).first;
     }
 
     bool txdPushed = false;
-    if (g_sym.pushTxd && g_sym.popTxd && g_sym.findTxd && g_sym.setTxd) {
-        const char* wantTxd = (txdName.empty() || txdName == "default") ? "nurgrl3" : txdName.c_str();
-        int slot = g_sym.findTxd(wantTxd);
-        if (slot < 0) slot = g_sym.findTxd("nurgrl3");
+    if (g_sym.pushTxd && g_sym.popTxd && g_sym.setTxd) {
+        int slot = EnsurePrivateTxd(txdName);
+        if (slot < 0) slot = EnsurePrivateTxd("nurgrl3");
         if (slot >= 0) {
             g_sym.pushTxd();
             g_sym.setTxd(slot);
@@ -185,7 +228,8 @@ static void* LoadPartAtomic(const std::string& dffName, const std::string& txdNa
         }
     }
 
-    struct RwMem { uint8_t* start; uint32_t len; } mem = { buf.data(), (uint32_t)sz };
+    auto& buf = rit->second;
+    struct RwMem { uint8_t* start; uint32_t len; } mem = { buf.data(), (uint32_t)buf.size() };
     void* clump = nullptr;
     void* s = g_sym.streamOpen(3, 1, &mem);
     if (s) {
@@ -193,21 +237,24 @@ static void* LoadPartAtomic(const std::string& dffName, const std::string& txdNa
         if (g_sym.findChunk(s, 0x10, &chunkLen, &chunkVer)) {
             clump = g_sym.clumpRead(s);
         } else {
-            VFM_LOGE("rwID_CLUMP not found in %s", usedPath.c_str());
+            VFM_LOGE("rwID_CLUMP not found in %s.dff", dffName.c_str());
         }
         g_sym.streamClose(s, nullptr);
     }
 
     if (txdPushed) g_sym.popTxd();
 
-    void* atomic = GetFirstAtomic(clump);
-    if (atomic && clump && g_sym.remAtomic) {
-        g_sym.remAtomic(clump, atomic);
+    auto atomics = GetAllAtomics(clump);
+    for (void* a : atomics) {
+        if (clump && g_sym.remAtomic) g_sym.remAtomic(clump, a);
     }
-    VFM_LOGI("Loaded %s -> clump=%p atomic=%p txdPushed=%d", dffName.c_str(), clump, atomic, (int)txdPushed);
-    g_partAtomicCache[dffName] = atomic;
-    if (!atomic) return nullptr;
-    return g_sym.atomicClone ? g_sym.atomicClone(atomic) : atomic;
+    VFM_LOGI("FreshBuild %s -> clump=%p atomics=%d txdPushed=%d", dffName.c_str(), clump, (int)atomics.size(), (int)txdPushed);
+    return atomics;
+}
+
+static bool IsFullBodyName(const std::string& dff) {
+    if (dff.empty() || dff == "none" || dff == "hide") return false;
+    return !(dff.size() >= 2 && dff[0] == 'f' && dff[1] == '_');
 }
 
 // Primary ABI-independent entry point: pass m_pPed->m_pRwObject directly!
@@ -220,6 +267,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
         st.clump = rwObj;
         st.origAtomic = GetFirstAtomic(rwObj);
         for (int i = 0; i < 4; i++) st.activeAtomic[i] = nullptr;
+        st.extraAtomics.clear();
         st.origRemoved = false;
     }
     if (!st.origAtomic) return;
@@ -227,29 +275,82 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
     bool isHide = (dff.empty() || dff == "none" || dff == "hide");
     int idx = slot - 50;
 
-    void* newAtomic = isHide ? nullptr : LoadPartAtomic(dff, txd);
-    if (!isHide && !newAtomic) {
-        VFM_LOGE("Skip slot %d (%s) — failed to load, keeping current model", slot, dff.c_str());
+    // Slot 51 full-body restore to default skin
+    if (slot == 51 && isHide) {
+        for (int i = 0; i < 4; i++) {
+            if (st.activeAtomic[i]) {
+                g_sym.remAtomic(st.clump, st.activeAtomic[i]);
+                g_atomicOwner.erase(st.activeAtomic[i]);
+                st.activeAtomic[i] = nullptr;
+            }
+        }
+        for (void* a : st.extraAtomics) {
+            if (a) { g_sym.remAtomic(st.clump, a); g_atomicOwner.erase(a); }
+        }
+        st.extraAtomics.clear();
+        if (st.origRemoved) {
+            g_sym.addAtomic(st.clump, st.origAtomic);
+            st.origRemoved = false;
+        }
+        VFM_LOGI("Restored default skin for subject=%u", (unsigned)subjectId);
         return;
     }
 
+    // Slot 51 full-body mode (DOA, girl1..5, ah_female)
+    if (slot == 51 && IsFullBodyName(dff)) {
+        auto atomics = LoadFreshAtomics(dff, txd);
+        if (atomics.empty()) {
+            VFM_LOGE("Skip FullBody %s — missing/failed, keeping current skin", dff.c_str());
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (st.activeAtomic[i]) {
+                g_sym.remAtomic(st.clump, st.activeAtomic[i]);
+                g_atomicOwner.erase(st.activeAtomic[i]);
+                st.activeAtomic[i] = nullptr;
+            }
+        }
+        for (void* a : st.extraAtomics) {
+            if (a) { g_sym.remAtomic(st.clump, a); g_atomicOwner.erase(a); }
+        }
+        st.extraAtomics.clear();
+        if (!st.origRemoved) {
+            g_sym.remAtomic(st.clump, st.origAtomic);
+            st.origRemoved = true;
+        }
+        void* hier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
+        void* baseFrame = GetAtomicParent(st.origAtomic);
+        for (size_t k = 0; k < atomics.size(); k++) {
+            void* a = atomics[k];
+            if (!a) continue;
+            if (hier && g_sym.skinSetHier) g_sym.skinSetHier(a, hier);
+            if (baseFrame) SetAtomicParent(a, baseFrame);
+            g_sym.addAtomic(st.clump, a);
+            g_atomicOwner[a] = subjectId;
+            if (k == 0) st.activeAtomic[1] = a;
+            else st.extraAtomics.push_back(a);
+        }
+        VFM_LOGI("FullBody applied %s (%d atomics) to subject=%u", dff.c_str(), (int)atomics.size(), (unsigned)subjectId);
+        return;
+    }
+
+    // Legacy 4-part split mode (f_head/f_torso/f_legs/f_feet)
+    std::vector<void*> atomics = isHide ? std::vector<void*>{} : LoadFreshAtomics(dff, txd);
+    if (!isHide && atomics.empty()) {
+        VFM_LOGE("Skip slot %d (%s) — failed to load, keeping current model", slot, dff.c_str());
+        return;
+    }
     if (st.activeAtomic[idx]) {
         g_sym.remAtomic(st.clump, st.activeAtomic[idx]);
         g_atomicOwner.erase(st.activeAtomic[idx]);
         st.activeAtomic[idx] = nullptr;
     }
-
     if (!st.origRemoved) {
         g_sym.remAtomic(st.clump, st.origAtomic);
         st.origRemoved = true;
     }
-
-    if (newAtomic) {
-        auto ownIt = g_atomicOwner.find(newAtomic);
-        if (ownIt != g_atomicOwner.end() && ownIt->second != subjectId) {
-            VFM_LOGE("Atomic %p already owned by %u, skipping for %u", newAtomic, (unsigned)ownIt->second, (unsigned)subjectId);
-            return;
-        }
+    if (!atomics.empty()) {
+        void* newAtomic = atomics[0];
         void* hier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
         if (hier && g_sym.skinSetHier) g_sym.skinSetHier(newAtomic, hier);
         void* baseFrame = GetAtomicParent(st.origAtomic);
@@ -258,8 +359,6 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
         st.activeAtomic[idx] = newAtomic;
         g_atomicOwner[newAtomic] = subjectId;
         VFM_LOGI("Applied slot=%d dff=%s to subject=%u", slot, dff.c_str(), (unsigned)subjectId);
-    } else {
-        VFM_LOGI("Hidden slot=%d for subject=%u", slot, (unsigned)subjectId);
     }
 }
 
