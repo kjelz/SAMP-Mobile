@@ -296,6 +296,13 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
 
     // Slot 51 full-body mode (DOA, girl1..5, ah_female)
     if (slot == 51 && IsFullBodyName(dff)) {
+        // CRITICAL: Never attach a skinned atomic when hier == NULL (e.g. CJ / login screen / unready clump)
+        // Attaching with hier=0x0 causes GTA:SA renderer SIGSEGV on the very next frame!
+        void* checkHier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
+        if (!checkHier) {
+            VFM_LOGE("Skip FullBody %s: hier is NULL (subject=%u clump=%p orig=%p)", dff.c_str(), (unsigned)subjectId, st.clump, st.origAtomic);
+            return;
+        }
         auto atomics = LoadFreshAtomics(dff, txd);
         if (atomics.empty()) {
             VFM_LOGE("Skip FullBody %s — missing/failed, keeping current skin", dff.c_str());
@@ -334,6 +341,13 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
     }
 
     // Legacy 4-part split mode (f_head/f_torso/f_legs/f_feet)
+    if (!isHide) {
+        void* checkHier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
+        if (!checkHier) {
+            VFM_LOGE("Skip slot %d (%s): hier is NULL", slot, dff.c_str());
+            return;
+        }
+    }
     std::vector<void*> atomics = isHide ? std::vector<void*>{} : LoadFreshAtomics(dff, txd);
     if (!isHide && atomics.empty()) {
         VFM_LOGE("Skip slot %d (%s) — failed to load, keeping current model", slot, dff.c_str());
