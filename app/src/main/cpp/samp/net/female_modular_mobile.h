@@ -323,7 +323,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
             g_sym.remAtomic(st.clump, st.origAtomic);
             st.origRemoved = true;
         }
-        void* hier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
+        void* hier = checkHier;
         void* baseFrame = GetAtomicParent(st.origAtomic);
         for (size_t k = 0; k < atomics.size(); k++) {
             void* a = atomics[k];
@@ -341,9 +341,10 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
     }
 
     // Legacy 4-part split mode (f_head/f_torso/f_legs/f_feet)
+    void* legHier = nullptr;
     if (!isHide) {
-        void* checkHier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
-        if (!checkHier) {
+        legHier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
+        if (!legHier) {
             VFM_LOGE("Skip slot %d (%s): hier is NULL", slot, dff.c_str());
             return;
         }
@@ -364,8 +365,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
     }
     if (!atomics.empty()) {
         void* newAtomic = atomics[0];
-        void* hier = g_sym.getAnimHier ? g_sym.getAnimHier(st.clump) : nullptr;
-        if (hier && g_sym.skinSetHier) g_sym.skinSetHier(newAtomic, hier);
+        if (legHier && g_sym.skinSetHier) g_sym.skinSetHier(newAtomic, legHier);
         void* baseFrame = GetAtomicParent(st.origAtomic);
         if (baseFrame) SetAtomicParent(newAtomic, baseFrame);
         g_sym.addAtomic(st.clump, newAtomic);
