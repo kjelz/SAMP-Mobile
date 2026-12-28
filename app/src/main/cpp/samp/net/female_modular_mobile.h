@@ -1,12 +1,7 @@
 #pragma once
-// ViceRP-VN: Modular Female Ped Port (Safe / Crash-Proof v2) for SAMP-Mobile-2.10
-// Fixes SIGSEGV when tapping female clothes (slots 50..53):
-// 1. Passes valid &len, &ver to RwStreamFindChunk (never nullptr).
-// 2. Uses architecture-aware RwObject::parent offset (+0x04 32-bit, +0x08 64-bit).
-// 3. Never removes origAtomic if target .dff is missing or fails to load.
-// 4. Guards against double-adding the same RpAtomic* across peds/re-selects.
-// 5. Uses Push/Set/PopCurrentTxd if symbols exist in libGTASA.so.
-// 6. Logs clearly to Android logcat (tag: ViceFemaleMob).
+// ViceRP-VN: Modular Female Ped Port (Safe / Crash-Proof v3 — 32-bit & 64-bit arm64-v8a)
+// Uses ApplyPartToRwObject(subjectId, m_pPed->m_pRwObject, slot, dff, txd) directly
+// so there are ZERO hardcoded CEntity::m_pRwObject offsets on either ABI.
 
 #include <android/log.h>
 #include <dlfcn.h>
@@ -89,7 +84,6 @@ static bool EnsureSyms() {
     g_sym.findChunk   = (tRwStreamFindChunk)dlsym(h, "_Z17RwStreamFindChunkP8RwStreamjPjS1_");
     g_sym.clumpRead   = (tRpClumpStreamRead)dlsym(h, "_Z17RpClumpStreamReadP8RwStream");
 
-    // Optional TXD store helpers (safe if missing)
     g_sym.pushTxd = (tVoidFn)dlsym(h, "_ZN9CTxdStore14PushCurrentTxdEv");
     g_sym.popTxd  = (tVoidFn)dlsym(h, "_ZN9CTxdStore13PopCurrentTxdEv");
     g_sym.findTxd = (tFindTxdSlot)dlsym(h, "_ZN9CTxdStore11FindTxdSlotEPKc");
@@ -102,16 +96,6 @@ static bool EnsureSyms() {
         (int)g_sym.ok, (int)(g_sym.atomicClone != nullptr),
         (int)(g_sym.getAnimHier != nullptr), (int)(g_sym.findTxd != nullptr));
     return g_sym.ok;
-}
-
-static inline void* GetRwObject(void* pedGta) {
-    if (!pedGta) return nullptr;
-#if defined(__aarch64__) || defined(__x86_64__)
-    // Safety guard: do not blindly dereference 32-bit +0x18 offset on 64-bit builds
-    return nullptr;
-#else
-    return *(void**)((char*)pedGta + 0x18);
-#endif
 }
 
 static inline void* GetAtomicParent(void* atomic) {
@@ -189,7 +173,6 @@ static void* LoadPartAtomic(const std::string& dffName, const std::string& txdNa
         return nullptr;
     }
 
-    // Bind TXD store if available so texture pointers resolve safely
     bool txdPushed = false;
     if (g_sym.pushTxd && g_sym.popTxd && g_sym.findTxd && g_sym.setTxd) {
         const char* wantTxd = (txdName.empty() || txdName == "default") ? "nurgrl3" : txdName.c_str();
@@ -227,15 +210,10 @@ static void* LoadPartAtomic(const std::string& dffName, const std::string& txdNa
     return g_sym.atomicClone ? g_sym.atomicClone(atomic) : atomic;
 }
 
-static void ApplyPartToPed(uint16_t subjectId, void* pedGta, int slot, const std::string& dff, const std::string& txd) {
-    if (!pedGta || slot < 50 || slot > 53) return;
+// Primary ABI-independent entry point: pass m_pPed->m_pRwObject directly!
+static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const std::string& dff, const std::string& txd) {
+    if (!rwObj || slot < 50 || slot > 53) return;
     if (!EnsureSyms()) return;
-
-    void* rwObj = GetRwObject(pedGta);
-    if (!rwObj) {
-        VFM_LOGE("GetRwObject returned null for subject=%u slot=%d", (unsigned)subjectId, slot);
-        return;
-    }
 
     PedState& st = g_pedStates[subjectId];
     if (st.clump != rwObj) {
@@ -249,28 +227,24 @@ static void ApplyPartToPed(uint16_t subjectId, void* pedGta, int slot, const std
     bool isHide = (dff.empty() || dff == "none" || dff == "hide");
     int idx = slot - 50;
 
-    // Load new part FIRST — never strip origAtomic if missing/failed!
     void* newAtomic = isHide ? nullptr : LoadPartAtomic(dff, txd);
     if (!isHide && !newAtomic) {
         VFM_LOGE("Skip slot %d (%s) — failed to load, keeping current model", slot, dff.c_str());
         return;
     }
 
-    // Remove previous atomic in this slot safely
     if (st.activeAtomic[idx]) {
         g_sym.remAtomic(st.clump, st.activeAtomic[idx]);
         g_atomicOwner.erase(st.activeAtomic[idx]);
         st.activeAtomic[idx] = nullptr;
     }
 
-    // Only hide origAtomic once we actually have a valid replacement or explicit hide
     if (!st.origRemoved) {
         g_sym.remAtomic(st.clump, st.origAtomic);
         st.origRemoved = true;
     }
 
     if (newAtomic) {
-        // Guard against double-attaching an uncloned cached atomic across peds
         auto ownIt = g_atomicOwner.find(newAtomic);
         if (ownIt != g_atomicOwner.end() && ownIt->second != subjectId) {
             VFM_LOGE("Atomic %p already owned by %u, skipping for %u", newAtomic, (unsigned)ownIt->second, (unsigned)subjectId);
@@ -284,6 +258,8 @@ static void ApplyPartToPed(uint16_t subjectId, void* pedGta, int slot, const std
         st.activeAtomic[idx] = newAtomic;
         g_atomicOwner[newAtomic] = subjectId;
         VFM_LOGI("Applied slot=%d dff=%s to subject=%u", slot, dff.c_str(), (unsigned)subjectId);
+    } else {
+        VFM_LOGI("Hidden slot=%d for subject=%u", slot, (unsigned)subjectId);
     }
 }
 
