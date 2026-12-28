@@ -1,3 +1,4 @@
+#include <dlfcn.h>
 #include "../game/gps_route.h"
 #include "../main.h"
 #include "../game/game.h"
@@ -12,6 +13,37 @@
 #include "../voice_new/SpeakerList.h"
 #include "../voice_new/Network.h"
 #include "java/jniutil.h"
+
+static void ViceClothes_Apply(CPlayerPool* pPool, uint16_t subjectId, uint8_t slot, const std::string& dff, const std::string& txd)
+{
+    if (!pPool) return;
+    CPlayerPed* pPed = nullptr;
+    if (subjectId == pPool->GetLocalPlayerID()) {
+        if (auto* lp = pPool->GetLocalPlayer()) pPed = lp->GetPlayerPed();
+    } else if (auto* rp = pPool->GetAt(subjectId)) {
+        pPed = rp->GetPlayerPed();
+    }
+    if (!pPed || !pPed->m_pPed) return;
+    if (pPed->m_pPed->m_nModelIndex != 0) return; // Chi ap modular clothes cho CJ skin (ID 0)
+    if (!pPed->m_pPed->m_pPlayerData || !pPed->m_pPed->m_pPlayerData->m_pPedClothesDesc) return;
+
+    typedef void (*SetTexModFn)(void*, const char*, const char*, int);
+    typedef void (*RebuildFn)(void*, bool);
+    static SetTexModFn fnSetTexMod = nullptr;
+    static RebuildFn fnRebuild = nullptr;
+    if (!fnSetTexMod || !fnRebuild) {
+        void* h = dlopen("libGTASA.so", RTLD_LAZY);
+        if (h) {
+            if (!fnSetTexMod) fnSetTexMod = (SetTexModFn)dlsym(h, "_ZN15CPedClothesDesc18SetTextureAndModelEPKcS1_i");
+            if (!fnRebuild)   fnRebuild   = (RebuildFn)dlsym(h, "_ZN8CClothes13RebuildPlayerEP10CPlayerPedb");
+        }
+    }
+    if (fnSetTexMod && fnRebuild) {
+        fnSetTexMod((void*)pPed->m_pPed->m_pPlayerData->m_pPedClothesDesc, txd.c_str(), dff.c_str(), (int)slot);
+        fnRebuild((void*)pPed->m_pPed, false);
+    }
+}
+
 
 //#define AUTH_BS "39FB2DEEDB49ACFB8D4EECE6953D2507988CCCF4410"//main
 #define AUTH_BS "E02262CF28BC542486C558D4BE9EFB716592AFAF8B"
@@ -403,6 +435,20 @@ void CNetGame::Packet_Cef(Packet *pkt)
 			pJavaWrapper->CefEvalJs(js.c_str()); break; } case 10: { uint16_t vid=0, am=0; if(!bs.Read(vid) || !bs.Read(am)) return; ViceAddon_SetVehicleModel(vid, am);
 			break;
 		}
+                case 20: // ViceRP Modular Clothes
+                {
+                        uint16_t subjectId = 0;
+                        uint8_t slot = 0, dffLen = 0, txdLen = 0;
+                        if (!bs.Read(subjectId) || !bs.Read(slot) || !bs.Read(dffLen)) return;
+                        if (dffLen == 0 || dffLen > 64) return;
+                        std::string dff(dffLen, '\0');
+                        if (!bs.Read(&dff[0], dffLen)) return;
+                        if (!bs.Read(txdLen) || txdLen == 0 || txdLen > 64) return;
+                        std::string txd(txdLen, '\0');
+                        if (!bs.Read(&txd[0], txdLen)) return;
+                        ViceClothes_Apply(GetPlayerPool(), subjectId, slot, dff, txd);
+                        break;
+                }
                 case 4: // GPS Route (uint16 count + count * (float x, float y))
                 {
                         uint16_t count = 0;

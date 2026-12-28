@@ -156,8 +156,8 @@ void ApplyPatches_level0()
 
     //CHook::RET("_ZN6CTrain10InitTrainsEv"); // CTrain::InitTrains
 
-    CHook::RET("_ZN8CClothes4InitEv"); // CClothes::Init()
-    CHook::RET("_ZN8CClothes13RebuildPlayerEP10CPlayerPedb"); // CClothes::RebuildPlayer
+    // ViceRP enabled: CHook::RET("_ZN8CClothes4InitEv"); // CClothes::Init()
+    // ViceRP enabled: CHook::RET("_ZN8CClothes13RebuildPlayerEP10CPlayerPedb"); // CClothes::RebuildPlayer
 
     CHook::RET("_ZNK35CPedGroupDefaultTaskAllocatorRandom20AllocateDefaultTasksEP9CPedGroupP4CPed"); // AllocateDefaultTasks
     CHook::RET("_ZN6CGlass4InitEv"); // CGlass::Init
