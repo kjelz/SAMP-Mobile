@@ -30,6 +30,7 @@ typedef void* (*tClumpAtomic)(void* clump, void* atomic);
 typedef void* (*tAtomicClone)(void* atomic);
 typedef void* (*tSkinSetHAnim)(void* atomic, void* hier);
 typedef void* (*tGetAnimHier)(void* clump);
+typedef void* (*tAtomicSetFrame)(void* atomic, void* frame);
 typedef void* (*tRwStreamOpen)(int type, int accessType, const void* data);
 typedef int   (*tRwStreamClose)(void* stream, void* data);
 typedef int   (*tRwStreamFindChunk)(void* stream, uint32_t type, uint32_t* len, uint32_t* ver);
@@ -50,6 +51,7 @@ struct Sym {
     tAtomicClone       atomicClone = nullptr;
     tSkinSetHAnim      skinSetHier = nullptr;
     tGetAnimHier       getAnimHier = nullptr;
+    tAtomicSetFrame    setFrame    = nullptr;
     tRwStreamOpen      streamOpen  = nullptr;
     tRwStreamClose     streamClose = nullptr;
     tRwStreamFindChunk findChunk   = nullptr;
@@ -94,6 +96,7 @@ static bool EnsureSyms() {
     g_sym.atomicClone = (tAtomicClone)dlsym(h, "_Z13RpAtomicCloneP8RpAtomic");
     g_sym.skinSetHier = (tSkinSetHAnim)dlsym(h, "_Z29RpSkinAtomicSetHAnimHierarchyP8RpAtomicP16RpHAnimHierarchy");
     g_sym.getAnimHier = (tGetAnimHier)dlsym(h, "_Z29GetAnimHierarchyFromSkinClumpP7RpClump");
+    g_sym.setFrame    = (tAtomicSetFrame)dlsym(h, "_Z16RpAtomicSetFrameP8RpAtomicP7RwFrame");
     g_sym.streamOpen  = (tRwStreamOpen)dlsym(h, "_Z12RwStreamOpen12RwStreamType18RwStreamAccessTypePKv");
     g_sym.streamClose = (tRwStreamClose)dlsym(h, "_Z13RwStreamCloseP8RwStreamPv");
     g_sym.findChunk   = (tRwStreamFindChunk)dlsym(h, "_Z17RwStreamFindChunkP8RwStreamjPjS1_");
@@ -110,9 +113,9 @@ static bool EnsureSyms() {
     g_sym.ok = g_sym.clumpForAll && g_sym.addAtomic && g_sym.remAtomic &&
                g_sym.streamOpen  && g_sym.streamClose && g_sym.findChunk && g_sym.clumpRead;
 
-    VFM_LOGI("EnsureSyms ok=%d clone=%d hier=%d txd=%d",
+    VFM_LOGI("EnsureSyms ok=%d clone=%d hier=%d setFrame=%d txd=%d",
         (int)g_sym.ok, (int)(g_sym.atomicClone != nullptr),
-        (int)(g_sym.getAnimHier != nullptr), (int)(g_sym.findTxd != nullptr));
+        (int)(g_sym.getAnimHier != nullptr), (int)(g_sym.setFrame != nullptr), (int)(g_sym.findTxd != nullptr));
     return g_sym.ok;
 }
 
@@ -330,7 +333,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
             if (!a) continue;
             VFM_LOGI("Step: attach atomic[%d]=%p hier=%p frame=%p", (int)k, a, hier, baseFrame);
             if (hier && g_sym.skinSetHier) g_sym.skinSetHier(a, hier);
-            if (baseFrame) SetAtomicParent(a, baseFrame);
+            if (baseFrame) { if (g_sym.setFrame) g_sym.setFrame(a, baseFrame); else SetAtomicParent(a, baseFrame); }
             g_sym.addAtomic(st.clump, a);
             g_atomicOwner[a] = subjectId;
             if (k == 0) st.activeAtomic[1] = a;
@@ -367,7 +370,7 @@ static void ApplyPartToRwObject(uint16_t subjectId, void* rwObj, int slot, const
         void* newAtomic = atomics[0];
         if (legHier && g_sym.skinSetHier) g_sym.skinSetHier(newAtomic, legHier);
         void* baseFrame = GetAtomicParent(st.origAtomic);
-        if (baseFrame) SetAtomicParent(newAtomic, baseFrame);
+        if (baseFrame) { if (g_sym.setFrame) g_sym.setFrame(newAtomic, baseFrame); else SetAtomicParent(newAtomic, baseFrame); }
         g_sym.addAtomic(st.clump, newAtomic);
         st.activeAtomic[idx] = newAtomic;
         g_atomicOwner[newAtomic] = subjectId;
