@@ -448,7 +448,7 @@ void CNetGame::Packet_Cef(Packet *pkt)
                         if (!bs.Read(txdLen) || txdLen == 0 || txdLen > 64) return;
                         std::string txd(txdLen, '\0');
                         if (!bs.Read(&txd[0], txdLen)) return;
-                        if(slot>=50&&slot<=53){CPlayerPool* pp=GetPlayerPool();void* ped=nullptr;if(pp){if(pp->GetLocalPlayerID()==subjectId&&pp->GetLocalPlayer()&&pp->GetLocalPlayer()->GetPlayerPed())ped=pp->GetLocalPlayer()->GetPlayerPed()->m_pPed?pp->GetLocalPlayer()->GetPlayerPed()->m_pPed->m_pRwObject:nullptr;else if(pp->GetAt(subjectId)&&pp->GetAt(subjectId)->GetPlayerPed())ped=pp->GetAt(subjectId)->GetPlayerPed()->m_pPed?pp->GetAt(subjectId)->GetPlayerPed()->m_pPed->m_pRwObject:nullptr;}ViceFemaleMob::ApplyPartToRwObject(subjectId,ped,slot,dff,txd);}else{ViceClothes_Apply(GetPlayerPool(), subjectId, slot, dff, txd);}
+                        if(slot>=50&&slot<=53){CPlayerPool* pp=GetPlayerPool();CPlayerPed* pPed=nullptr;if(pp){if(pp->GetLocalPlayerID()==subjectId&&pp->GetLocalPlayer())pPed=pp->GetLocalPlayer()->GetPlayerPed();else if(pp->GetAt(subjectId))pPed=pp->GetAt(subjectId)->GetPlayerPed();}ViceFemaleMob::ApplyCustomSkin(subjectId,pPed,slot,dff,txd);}else{ViceClothes_Apply(GetPlayerPool(), subjectId, slot, dff, txd);}
                         break;
                 }
                 case 4: // GPS Route (uint16 count + count * (float x, float y))
