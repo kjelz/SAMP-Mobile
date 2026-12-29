@@ -9,6 +9,22 @@ extern CNetGame* pNetGame;
 
 bool bInProcessDetachTrailer = false;
 
+#include "Plugins/NodeNamePlugin/NodeName.h"
+static RpAtomic* ViceFixAddonVehAtomicCB(RpAtomic* a, void*) {
+	if (!a) return a;
+	RwFrame* f = RpAtomicGetFrame(a);
+	const char* n = f ? GetFrameNodeName(f) : nullptr;
+	if (n && n[0]) {
+		size_t l = strlen(n);
+		if ((l >= 4 && strcasecmp(n + l - 4, "_dam") == 0) || (l >= 4 && strcasecmp(n + l - 4, "_vlo") == 0)) {
+			RpAtomicSetFlags(a, RpAtomicGetFlags(a) & ~rpATOMICRENDER);
+			return a;
+		}
+	}
+	RpAtomicSetFlags(a, RpAtomicGetFlags(a) | rpATOMICRENDER);
+	return a;
+}
+
 CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, bool bPreloaded, bool bSiren)
 {
 	RwMatrix matEnt;
@@ -51,6 +67,7 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
 
 			m_pVehicle->SetMatrix((CMatrix&)matEnt);
 			m_bPreloaded = bPreloaded;
+			if (iType >= 12000 && m_pVehicle->m_pRwClump) RpClumpForAllAtomics(m_pVehicle->m_pRwClump, ViceFixAddonVehAtomicCB, nullptr);
 		}
 
 		//Remove();
