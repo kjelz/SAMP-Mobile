@@ -15,6 +15,7 @@
 #include <algorithm>
 
 extern UI* pUI;
+extern bool IsInGameHUDVisible();
 extern CNetGame* pNetGame;
 extern CGame* pGame;
 extern CJavaWrapper* pJavaWrapper;
@@ -499,7 +500,7 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
         ImVec2 ds = pUI->displaySize();
 
         // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>] (tự ẩn khi mở chat)
-        if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
+        if (IsInGameHUDVisible() && !(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
         { GpsRoute_DrawOnImGui(renderer->m_drawList, sc); float rrx, rry, rrw, rrh; GetMiniRadarRect(rrx, rry, rrw, rrh); /* GTA VI rounded radar border */ renderer->m_drawList->AddRect(ImVec2(rrx, rry), ImVec2(rrx + rrw, rry + rrh), ImColor(255, 255, 255, 130), rrh * 0.16f, 15, std::max(1.2f, 1.5f * sc)); } if (false) { float br = ds.y * 0.029f;
             
             float bx = ds.x * 0.139f;

@@ -216,8 +216,24 @@ static RwTexture* DecodeTex(const ModEntry& entry, const char* origName) {
     return tex;
 }
 
+static RwTexture* GetTransparentTex() {
+    static RwTexture* s_empty = nullptr;
+    if (!s_empty) {
+        RwRaster* r = RwRasterCreate(2, 2, 32, rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+        if (r) {
+            uint8_t* dst = (uint8_t*)RwRasterLock(r, 0, rwRASTERLOCKWRITE);
+            if (dst) { memset(dst, 0, 16); RwRasterUnlock(r); }
+            s_empty = RwTextureCreate(r);
+            if (s_empty) { strncpy(s_empty->name, "vice_empty", 31); RwTextureAddRef(s_empty); }
+        }
+    }
+    if (s_empty) RwTextureAddRef(s_empty);
+    return s_empty;
+}
+
 static inline RwTexture* TryGetTexture(const char* name) {
     if (!name || !name[0]) return nullptr;
+    if (!strcasecmp(name, "radardisc") || !strcasecmp(name, "radarringplane") || !strcasecmp(name, "radardisc_rect") || !strcasecmp(name, "radar_frame") || !strcasecmp(name, "radar_north")) return GetTransparentTex();
     std::lock_guard<std::mutex> lk(g_mtx);
     EnsureInitLocked();
     if (g_entries.empty()) return nullptr;

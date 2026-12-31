@@ -273,7 +273,7 @@ float CRadar__LimitRadarPoint_hook(CVector2D& point)
     return CRadar__LimitRadarPoint(point);
 }
 
-static bool IsInGameHUDVisible()
+bool IsInGameHUDVisible()
 {
     if (!pUI || !pNetGame) return false;
     if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible())
