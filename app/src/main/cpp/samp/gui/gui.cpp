@@ -145,6 +145,7 @@ void UI::drawList()
         if (pNetGame && pNetGame->GetPlayerBubblePool()) pNetGame->GetPlayerBubblePool()->Render(renderer());
 
         draw(renderer());
+        Plugin::TickFromUI();
 }
 
 void UI::touchEvent(const ImVec2& pos, TouchType type)

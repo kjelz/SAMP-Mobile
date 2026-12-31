@@ -45,4 +45,6 @@ private:
     static bool recordBusy;
 
     static std::map<uint32_t, StreamPtr> streamTable;
+public:
+    static void TickFromUI();
 };

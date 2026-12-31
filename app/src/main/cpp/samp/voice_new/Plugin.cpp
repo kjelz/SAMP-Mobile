@@ -91,6 +91,7 @@ void Plugin::OnExitGame() noexcept
     Playback::Free();
 }
 
+static uint8_t g_svActiveKey = 0x42;
 int MicType = 1; //1. classbutton 2. imgui
 void Plugin::MainLoop()
 {
@@ -117,7 +118,7 @@ void Plugin::MainLoop()
     Playback::Tick();
     Record::Tick();
 
-    int defaultKey = 0x42;
+    int defaultKey = g_svActiveKey;
 
     
     //
@@ -379,7 +380,7 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
             LogVoice("[sv:dbg:plugin:addkey] : keyid(0x%hhx)", stData.keyId);
             LogVoice("[dbg:keyfilter] : adding key (0x%hhx)", stData.keyId); // xd fake
 
-            //KeyFilter::AddKey(stData.keyId);
+            g_svActiveKey = stData.keyId;
         } 
         break;
         case SV::ControlPacketType::removeKey:
@@ -624,3 +625,4 @@ int Plugin::MicRecord{ 0 };
 int Plugin::MicPress{ 0 };
 
 std::map<uint32_t, StreamPtr> Plugin::streamTable;
+void Plugin::TickFromUI() { static bool s_inited = false; if (!s_inited) { s_inited = true; Plugin::OnDeviceInit(); } Plugin::OnRender(); }
