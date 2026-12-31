@@ -337,7 +337,7 @@ void DrawMiniRadarGTA5()
 
         CRect savedScreen, savedPadded; bool hasRadar=false; CWidgetGta* wRadar=CTouchInterface::m_pWidgets?CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_RADAR]:nullptr;
     if(wRadar){ savedScreen=wRadar->m_RectScreen; savedPadded=wRadar->m_RectPaddedScreen; hasRadar=true; if(!g_hasOrigRadar && savedScreen.left>-1000.0f && savedScreen.right!=savedScreen.left && savedScreen.bottom!=savedScreen.top){ g_origRadarScreen=savedScreen; g_origRadarPadded=savedPadded; g_origRadarCx=(savedScreen.left+savedScreen.right)*0.5f; g_origRadarCy=(savedScreen.top+savedScreen.bottom)*0.5f; g_hasOrigRadar=true; } wRadar->m_RectScreen.left=rx; wRadar->m_RectScreen.top=ry; wRadar->m_RectScreen.right=rx+rw; wRadar->m_RectScreen.bottom=ry+rh; wRadar->m_RectPaddedScreen.left=rx; wRadar->m_RectPaddedScreen.top=ry; wRadar->m_RectPaddedScreen.right=rx+rw; wRadar->m_RectPaddedScreen.bottom=ry+rh; }
-    if(g_nAllowMapFrames>0) --g_nAllowMapFrames; g_bDrawingMiniRadar=true; CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv"); g_bDrawingMiniRadar=false;
+    if(g_nAllowMapFrames>0) --g_nAllowMapFrames; g_bDrawingMiniRadar=true; { static void (*fnMap)()=nullptr,(*fnBlips)()=nullptr; static bool rInit=false; if(!rInit){ rInit=true; void* h=dlopen("libGTASA.so",RTLD_NOLOAD); if(h){ fnMap=(void(*)())dlsym(h,"_ZN6CRadar7DrawMapEv"); fnBlips=(void(*)())dlsym(h,"_ZN6CRadar9DrawBlipsEv"); } } if(fnMap&&fnBlips){ fnMap(); fnBlips(); } else { CHook::CallFunction<void>("_ZN4CHud9DrawRadarEv"); } } g_bDrawingMiniRadar=false;
     if(hasRadar){ if(g_nAllowMapFrames>0 && g_hasOrigRadar){ wRadar->m_RectScreen=g_origRadarScreen; wRadar->m_RectPaddedScreen=g_origRadarPadded; } else { wRadar->m_RectScreen.left=wRadar->m_RectScreen.top=wRadar->m_RectScreen.right=wRadar->m_RectScreen.bottom=-9999.f; wRadar->m_RectPaddedScreen=wRadar->m_RectScreen; } }
 }
 
@@ -2194,7 +2194,7 @@ void InstallHooks()
     CHook::InlineHook("_ZN6CRadar13DrawRadarMaskEv", &CRadar__DrawRadarMask_hook, &CRadar__DrawRadarMask);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime10GetTextureEPKc", &TextureDatabaseRuntime__GetTexture_hook, &TextureDatabaseRuntime__GetTexture_orig);
     if (void* h = dlopen("libGTASA.so", RTLD_NOLOAD)) {
-        if (dlsym(h, "_Z13RwTextureReadPKcS0_")) CHook::InlineHook("_Z13RwTextureReadPKcS0_", &RwTextureRead_vice_hook, &RwTextureRead_vice_orig);
+        if (dlsym(h, "RwTextureRead")) CHook::InlineHook("RwTextureRead", &RwTextureRead_vice_hook, &RwTextureRead_vice_orig);
         if (dlsym(h, "_ZN9CSprite2d10SetTextureEPc")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPc", &CSprite2d__SetTex1_hook, &CSprite2d__SetTex1_orig);
         if (dlsym(h, "_ZN9CSprite2d10SetTextureEPcS0_")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPcS0_", &CSprite2d__SetTex2_hook, &CSprite2d__SetTex2_orig);
     }
