@@ -216,6 +216,10 @@ static RwTexture* DecodeTex(const ModEntry& entry, const char* origName) {
     return tex;
 }
 
+static inline bool IsHiddenRadarTex(const char* n) {
+    if (!n || !n[0]) return false;
+    return !strcasecmp(n,"radardisc")||!strcasecmp(n,"radarringplane")||!strcasecmp(n,"radardisc_rect")||!strcasecmp(n,"radar_frame")||!strcasecmp(n,"radar_disc")||!strcasecmp(n,"radarring")||!strcasecmp(n,"radar_rect")||!strcasecmp(n,"radar_border")||!strcasecmp(n,"hud_radar")||!strcasecmp(n,"radar_north");
+}
 static RwTexture* GetTransparentTex() {
     static RwTexture* s_empty = nullptr;
     if (!s_empty) {
@@ -233,7 +237,7 @@ static RwTexture* GetTransparentTex() {
 
 static inline RwTexture* TryGetTexture(const char* name) {
     if (!name || !name[0]) return nullptr;
-    if (!strcasecmp(name, "radardisc") || !strcasecmp(name, "radarringplane") || !strcasecmp(name, "radardisc_rect") || !strcasecmp(name, "radar_frame") || !strcasecmp(name, "radar_north")) return GetTransparentTex();
+    if (IsHiddenRadarTex(name)) return GetTransparentTex();
     std::lock_guard<std::mutex> lk(g_mtx);
     EnsureInitLocked();
     if (g_entries.empty()) return nullptr;

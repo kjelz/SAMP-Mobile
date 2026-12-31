@@ -160,6 +160,22 @@ void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
 
 #include "ViceModLoader.h"
 static RwTexture* (*TextureDatabaseRuntime__GetTexture_orig)(const char* name) = nullptr;
+static RwTexture* (*RwTextureRead_vice_orig)(const char*, const char*) = nullptr;
+static RwTexture* RwTextureRead_vice_hook(const char* name, const char* mask) {
+    if (ViceModLoader::IsHiddenRadarTex(name)) return ViceModLoader::GetTransparentTex();
+    if (RwTexture* mod = ViceModLoader::TryGetTexture(name)) return mod;
+    return RwTextureRead_vice_orig ? RwTextureRead_vice_orig(name, mask) : nullptr;
+}
+static void (*CSprite2d__SetTex1_orig)(CSprite2d*, char*) = nullptr;
+static void CSprite2d__SetTex1_hook(CSprite2d* thiz, char* name) {
+    if (CSprite2d__SetTex1_orig) CSprite2d__SetTex1_orig(thiz, name);
+    if (thiz && ViceModLoader::IsHiddenRadarTex(name)) thiz->m_pTexture = ViceModLoader::GetTransparentTex();
+}
+static void (*CSprite2d__SetTex2_orig)(CSprite2d*, char*, char*) = nullptr;
+static void CSprite2d__SetTex2_hook(CSprite2d* thiz, char* name, char* mask) {
+    if (CSprite2d__SetTex2_orig) CSprite2d__SetTex2_orig(thiz, name, mask);
+    if (thiz && ViceModLoader::IsHiddenRadarTex(name)) thiz->m_pTexture = ViceModLoader::GetTransparentTex();
+}
 static RwTexture* TextureDatabaseRuntime__GetTexture_hook(const char* name) {
     if (RwTexture* mod = ViceModLoader::TryGetTexture(name)) return mod;
     return TextureDatabaseRuntime__GetTexture_orig ? TextureDatabaseRuntime__GetTexture_orig(name) : nullptr;
@@ -280,7 +296,7 @@ bool IsInGameHUDVisible()
         return false;
     if (pNetGame->GetGameState() != GAMESTATE_CONNECTED) return false;
     CPlayerPool* pp = pNetGame->GetPlayerPool();
-    if (!pp || !pp->GetLocalPlayer() || !pp->GetLocalPlayer()->GetPlayerPed()) return false;
+    CLocalPlayer* lp = pp ? pp->GetLocalPlayer() : nullptr; if (!lp || !lp->m_bIsActive || lp->IsSpectating() || !lp->GetPlayerPed()) return false;
     return true;
 }
 
@@ -2177,6 +2193,11 @@ void InstallHooks()
     CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
     CHook::InlineHook("_ZN6CRadar13DrawRadarMaskEv", &CRadar__DrawRadarMask_hook, &CRadar__DrawRadarMask);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime10GetTextureEPKc", &TextureDatabaseRuntime__GetTexture_hook, &TextureDatabaseRuntime__GetTexture_orig);
+    if (void* h = dlopen("libGTASA.so", RTLD_NOLOAD)) {
+        if (dlsym(h, "_Z13RwTextureReadPKcS0_")) CHook::InlineHook("_Z13RwTextureReadPKcS0_", &RwTextureRead_vice_hook, &RwTextureRead_vice_orig);
+        if (dlsym(h, "_ZN9CSprite2d10SetTextureEPc")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPc", &CSprite2d__SetTex1_hook, &CSprite2d__SetTex1_orig);
+        if (dlsym(h, "_ZN9CSprite2d10SetTextureEPcS0_")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPcS0_", &CSprite2d__SetTex2_hook, &CSprite2d__SetTex2_orig);
+    }
 #if !VER_x32
     CHook::InlineHook("_ZN12CWidgetRadar10IsHeldDownEv", &CWidgetRadar__IsHeldDown_hook, &CWidgetRadar__IsHeldDown);
     CHook::Redirect("_ZN21CAEVehicleAudioEntity23GetVehicleAudioSettingsEs", &CAEVehicleAudioEntity__GetVehicleAudioSettings_vice);
