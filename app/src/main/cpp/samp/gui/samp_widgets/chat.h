@@ -40,6 +40,8 @@ public:
 	bool shouldHideHudButtons() const { return isChatOpen(); }
 	float animClock() const { return m_animClock; }
 	DisplayState displayState() const { return m_displayState; }
+	int unreadCount() const { return m_unreadCount; }
+	void clearUnread() { m_unreadCount = 0; }
 
 	void setLazyLoadTimings(float loadingSec, float revealSec, float closeSec = 0.18f);
 
@@ -109,4 +111,5 @@ private:
 	bool m_savedVoiceVisible;
 	bool m_savedPanelVisible;
 	std::string m_draftText;
+	int m_unreadCount;
 };

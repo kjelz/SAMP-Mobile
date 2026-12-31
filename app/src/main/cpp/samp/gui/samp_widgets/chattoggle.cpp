@@ -1,6 +1,8 @@
 #include "../gui.h"
 #include "chattoggle.h"
 #include <algorithm>
+#include <cfloat>
+#include <cstdio>
 
 extern UI* pUI;
 
@@ -68,6 +70,27 @@ void ChatToggleButton::draw(ImGuiRenderer* renderer)
         ImVec2(tailX - r * 0.12f, byBot + r * 0.20f),
         ImVec2(tailX + r * 0.18f, byBot - stroke * 0.3f),
         iconCol, stroke * 1.05f);
+
+    int unread = (pUI && pUI->chat()) ? pUI->chat()->unreadCount() : 0;
+    if (unread > 0 && !isOpen) {
+        char badgeBuf[8];
+        if (unread > 99) snprintf(badgeBuf, sizeof(badgeBuf), "99+");
+        else snprintf(badgeBuf, sizeof(badgeBuf), "%d", unread);
+        float badgeR = std::max(7.5f, r * 0.42f);
+        ImVec2 badgeCenter(center.x + r * 0.68f, center.y - r * 0.68f);
+        float badgeFontSize = badgeR * 1.18f;
+        ImFont* font = (ImGui::GetCurrentContext() && ImGui::GetIO().Fonts && !ImGui::GetIO().Fonts->Fonts.empty()) ? ImGui::GetIO().Fonts->Fonts[0] : nullptr;
+        float textW = font ? font->CalcTextSizeA(badgeFontSize, FLT_MAX, 0.0f, badgeBuf).x : badgeR;
+        float pillHalfW = std::max(badgeR, textW * 0.5f + badgeR * 0.42f);
+        ImVec2 bMin(badgeCenter.x - pillHalfW, badgeCenter.y - badgeR);
+        ImVec2 bMax(badgeCenter.x + pillHalfW, badgeCenter.y + badgeR);
+        renderer->m_drawList->AddRectFilled(ImVec2(bMin.x - 1.5f, bMin.y - 1.5f), ImVec2(bMax.x + 1.5f, bMax.y + 1.5f), ImColor(18, 20, 26, 235), badgeR + 1.5f, kRoundAll);
+        renderer->m_drawList->AddRectFilled(bMin, bMax, ImColor(239, 54, 62, 255), badgeR, kRoundAll);
+        if (font) {
+            ImVec2 tSize = font->CalcTextSizeA(badgeFontSize, FLT_MAX, 0.0f, badgeBuf);
+            renderer->m_drawList->AddText(font, badgeFontSize, ImVec2(badgeCenter.x - tSize.x * 0.5f, badgeCenter.y - tSize.y * 0.5f), ImColor(255, 255, 255, 255), badgeBuf);
+        }
+    }
 }
 
 void ChatToggleButton::touchPopEvent()

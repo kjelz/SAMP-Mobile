@@ -49,3 +49,15 @@ private:
     float m_smoothBoost = 0.0f;
     float m_smoothHealth = 1.0f;
 };
+class WeaponHudButton : public Widget
+{
+public:
+    WeaponHudButton();
+    void draw(ImGuiRenderer* renderer) override;
+    void touchPopEvent() override;
+private:
+    RwTexture* getWeaponTex(uint8_t id);
+    static uint32_t getMaxClip(uint8_t id);
+    RwTexture* m_weaponTex[47] = { nullptr };
+    bool m_texTried[47] = { false };
+};

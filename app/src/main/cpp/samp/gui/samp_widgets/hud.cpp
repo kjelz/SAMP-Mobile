@@ -500,7 +500,7 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
 
         // Nút tròn [Map] đặt cùng hàng trên-trái: [Chat] [Mic] [Map] [>>] (tự ẩn khi mở chat)
         if (!(pUI->chat() && pUI->chat()->shouldHideHudButtons()))
-        { GpsRoute_DrawOnImGui(renderer->m_drawList, sc); } if (false) { float br = ds.y * 0.029f;
+        { GpsRoute_DrawOnImGui(renderer->m_drawList, sc); float rrx, rry, rrw, rrh; GetMiniRadarRect(rrx, rry, rrw, rrh); /* GTA VI rounded radar border */ renderer->m_drawList->AddRect(ImVec2(rrx, rry), ImVec2(rrx + rrw, rry + rrh), ImColor(255, 255, 255, 130), rrh * 0.16f, 15, std::max(1.2f, 1.5f * sc)); } if (false) { float br = ds.y * 0.029f;
             
             float bx = ds.x * 0.139f;
             float by = ds.y * 0.046f;
@@ -535,4 +535,102 @@ void CustomHUD::draw(ImGuiRenderer* renderer)
 
     // Đồng hồ tốc độ NFS (chỉ hiện khi động cơ xe đang nổ)
     // drawSpeedometer(renderer, sc);
+}
+WeaponHudButton::WeaponHudButton() : Widget() {}
+
+RwTexture* WeaponHudButton::getWeaponTex(uint8_t id)
+{
+    if (id == 0 || id >= 47) return nullptr;
+    if (m_texTried[id]) return m_weaponTex[id];
+    m_texTried[id] = true;
+    static const char* kNames[47] = {
+        nullptr, "brassknuckle", "golfclub", "nitestick", "knifecur", "bat", "shovel", "poolcue", "katana", "chnsaw",
+        "gun_dildo1", "gun_dildo2", "gun_vibe1", "gun_vibe2", "flowera", "gun_cane",
+        "grenade", "teargas", "molotov", nullptr, nullptr, nullptr,
+        "colt45", "silenced", "desert_eagle", "chromegun", "sawnoff", "shotgspa",
+        "micro_uzi", "mp5lng", "ak47", "m4", "tec9", "cuntgun", "sniper",
+        "rocketla", "heatseek", "flame", "minigun", "satchel", "bomb",
+        "spraycan", "fire_ex", "camera", "nvgoggles", "irgoggles", "gun_para"
+    };
+    if (!kNames[id]) return nullptr;
+    RwTexture* tex = (RwTexture*)CUtil::LoadTextureFromDB("samp", kNames[id]);
+    if (!tex) tex = (RwTexture*)CUtil::LoadTextureFromDB("txd", kNames[id]);
+    m_weaponTex[id] = tex;
+    return tex;
+}
+
+uint32_t WeaponHudButton::getMaxClip(uint8_t id)
+{
+    switch (id) {
+        case 22: case 23: return 17;
+        case 24: case 27: return 7;
+        case 26: return 2;
+        case 28: case 31: case 32: return 50;
+        case 29: case 30: return 30;
+        default: return 1;
+    }
+}
+
+void WeaponHudButton::draw(ImGuiRenderer* renderer)
+{
+    if (!pUI || !pNetGame || !pGame || !renderer || !renderer->m_drawList) return;
+    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible()) return;
+    if (pUI->chat() && pUI->chat()->shouldHideHudButtons()) return;
+    CPlayerPed* pPed = pGame->FindPlayerPed();
+    CWeapon* pw = pPed ? pPed->GetCurrentWeaponSlot() : nullptr;
+    if (!pw) return;
+    uint8_t wid = static_cast<uint8_t>(pw->dwType);
+    if (wid == 0 || wid >= 47) return;
+    ImVec2 p0 = absolutePosition();
+    ImVec2 sz = size();
+    float iconH = sz.y * 0.92f;
+    float iconW = iconH * 1.25f;
+    ImVec2 iMin(p0.x, p0.y + (sz.y - iconH) * 0.5f);
+    ImVec2 iMax(iMin.x + iconW, iMin.y + iconH);
+    RwTexture* tex = getWeaponTex(wid);
+    if (tex && tex->raster) renderer->drawImage(iMin, iMax, (ImTextureID)tex->raster);
+    bool isGun = (wid >= 22 && wid <= 38);
+    bool isThrow = (wid >= 16 && wid <= 18) || (wid == 39) || (wid == 41) || (wid == 42) || (wid == 43);
+    if (isGun || isThrow) {
+        ImFont* font = ImGui::GetFont();
+        if (font) {
+            float tx = iMax.x + sz.y * 0.14f;
+            ImColor col = (pw->dwState == WEAPONSTATE_RELOADING) ? ImColor(255, 200, 95, 235) : ImColor(255, 255, 255, 255);
+            if (isGun) {
+                uint32_t clipVal = pw->dwAmmoInClip;
+                uint32_t resVal = (pw->dwAmmo > clipVal) ? (pw->dwAmmo - clipVal) : 0;
+                char b1[16], b2[16];
+                snprintf(b1, sizeof(b1), "%u", clipVal);
+                snprintf(b2, sizeof(b2), "%u", resVal);
+                float f1 = sz.y * 0.50f, f2 = sz.y * 0.34f;
+                renderer->m_drawList->AddText(font, f1, ImVec2(tx + 1.5f, p0.y + sz.y * 0.05f + 1.5f), ImColor(0, 0, 0, 210), b1);
+                renderer->m_drawList->AddText(font, f1, ImVec2(tx, p0.y + sz.y * 0.05f), col, b1);
+                renderer->m_drawList->AddText(font, f2, ImVec2(tx + 1.2f, p0.y + sz.y * 0.56f + 1.2f), ImColor(0, 0, 0, 195), b2);
+                renderer->m_drawList->AddText(font, f2, ImVec2(tx, p0.y + sz.y * 0.56f), ImColor(200, 208, 218, 230), b2);
+            } else {
+                char b1[16];
+                snprintf(b1, sizeof(b1), "%u", pw->dwAmmo);
+                float f1 = sz.y * 0.56f;
+                ImVec2 tSz = font->CalcTextSizeA(f1, FLT_MAX, 0.0f, b1);
+                float ty = p0.y + (sz.y - tSz.y) * 0.5f;
+                renderer->m_drawList->AddText(font, f1, ImVec2(tx + 1.5f, ty + 1.5f), ImColor(0, 0, 0, 210), b1);
+                renderer->m_drawList->AddText(font, f1, ImVec2(tx, ty), col, b1);
+            }
+        }
+    }
+}
+
+void WeaponHudButton::touchPopEvent()
+{
+    if (!pUI || !pNetGame || !pGame) return;
+    if (pUI->dialog()->visible() || pUI->keyboard()->visible() || pUI->playertablist()->visible()) return;
+    if (pUI->chat() && pUI->chat()->shouldHideHudButtons()) return;
+    CPlayerPed* pPed = pGame->FindPlayerPed();
+    CWeapon* pw = pPed ? pPed->GetCurrentWeaponSlot() : nullptr;
+    if (!pw) return;
+    uint8_t wid = static_cast<uint8_t>(pw->dwType);
+    uint32_t maxClip = getMaxClip(wid);
+    if (maxClip > 1 && pw->dwState == WEAPONSTATE_READY && pw->dwAmmoInClip > 0 && pw->dwAmmoInClip < maxClip && pw->dwAmmo > pw->dwAmmoInClip) {
+        pw->dwAmmoInClip = 0;
+    }
 }

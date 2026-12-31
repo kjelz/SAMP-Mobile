@@ -58,6 +58,7 @@ public:
 	PlayerTabList* playertablist() const { return m_playerTabList; }
 	VoiceButton* voicebutton() const { return m_voiceButton; }
 	ChatToggleButton* chattoggle() const { return m_chatToggle; }
+	WeaponHudButton* weaponhud() const { return m_weaponHud; }
 
 	static const ImColor fixcolor(uint32_t color) {
 		return ImColor(
@@ -102,6 +103,7 @@ private:
 	PlayerTabList* m_playerTabList;
 	VoiceButton* m_voiceButton;
 	ChatToggleButton* m_chatToggle;
+	WeaponHudButton* m_weaponHud;
 	Label* label;
     Label* label2;
     Label* label3;

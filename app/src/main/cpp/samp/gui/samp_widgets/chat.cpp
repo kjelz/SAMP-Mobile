@@ -73,6 +73,7 @@ Chat::Chat()
 	, m_savedVoiceVisible(false)
 	, m_savedPanelVisible(false)
 	, m_draftText()
+    , m_unreadCount(0)
 {
 	this->setScrollable(false);
 }
@@ -284,6 +285,7 @@ void Chat::addMessage(const std::string& message, const ImColor& color)
 		MessageItem* item = new MessageItem(line, color, fontSize, padX);
 		this->addItem(item);
 	}
+	if (m_displayState == DisplayState::Closed || m_displayState == DisplayState::Closing) { if (m_unreadCount < 999) ++m_unreadCount; }
 
 	this->setScrollY(1.0f);
 }
@@ -310,6 +312,7 @@ void Chat::openChat()
 	}
 
 	this->setVisible(true);
+	m_unreadCount = 0;
 	m_displayState = DisplayState::Loading;
 	m_stateTimer = 0.0f;
 	m_panelAlpha = 0.0f;

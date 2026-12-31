@@ -65,6 +65,13 @@ bool UI::initialize()
         m_chatToggle->setPosition(ImVec2(displaySize().x * (6.0f / 640.0f), displaySize().y * (8.0f / 480.0f)));
         m_chatToggle->setVisible(true);
 
+	m_weaponHud = new WeaponHudButton();
+	this->addChild(m_weaponHud);
+	ImVec2 chatBtnSz = UISettings::buttonVoiceSize();
+	m_weaponHud->setFixedSize(ImVec2(chatBtnSz.x * 2.45f, chatBtnSz.y * 0.92f));
+	m_weaponHud->setPosition(ImVec2(displaySize().x * (6.0f / 640.0f), displaySize().y * (8.0f / 480.0f) + chatBtnSz.y + displaySize().y * (6.0f / 480.0f)));
+	m_weaponHud->setVisible(true);
+
         m_spawn = new Spawn();
         this->addChild(m_spawn);
         m_spawn->setFixedSize(UISettings::spawnSize());

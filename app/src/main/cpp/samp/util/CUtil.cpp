@@ -3,6 +3,7 @@
 //
 
 #include <dlfcn.h>
+#include <strings.h>
 #include "CUtil.h"
 #include "game/Textures/TextureDatabaseRuntime.h"
 
@@ -49,6 +50,7 @@ RwTexture* CUtil::LoadTextureFromDB(const char* dbname, const char* texture)
 
 RwTexture* CUtil::GetTexture(const char* name)
 {
+    if (name && (!strcasecmp(name, "radardisc") || !strcasecmp(name, "radarringplane") || !strcasecmp(name, "radardisc_rect") || !strcasecmp(name, "radar_frame"))) return nullptr;
     auto tex = TextureDatabaseRuntime::GetTexture(name);
     if (!tex)
     {

@@ -2,8 +2,24 @@
 
 constexpr Encoding::Letter Encoding::m_letters[];
 
+static bool isValidUtf8(const std::string& s)
+{
+        const unsigned char* p = reinterpret_cast<const unsigned char*>(s.data());
+        size_t len = s.size(), i = 0;
+        while (i < len) {
+                unsigned char c = p[i];
+                if (c < 0x80) i += 1;
+                else if ((c & 0xE0) == 0xC0) { if (i + 1 >= len || (p[i+1] & 0xC0) != 0x80 || c < 0xC2) return false; i += 2; }
+                else if ((c & 0xF0) == 0xE0) { if (i + 2 >= len || (p[i+1] & 0xC0) != 0x80 || (p[i+2] & 0xC0) != 0x80 || (c == 0xE0 && p[i+1] < 0xA0)) return false; i += 3; }
+                else if ((c & 0xF8) == 0xF0) { if (i + 3 >= len || (p[i+1] & 0xC0) != 0x80 || (p[i+2] & 0xC0) != 0x80 || (p[i+3] & 0xC0) != 0x80 || (c == 0xF0 && p[i+1] < 0x90) || c > 0xF4 || (c == 0xF4 && p[i+1] >= 0x90)) return false; i += 4; }
+                else return false;
+        }
+        return true;
+}
+
 std::string Encoding::cp2utf(const std::string& s)
 {
+        if (isValidUtf8(s)) return s;
 	int c, i;
 	int len = s.size();
 	std::string ns;
@@ -21,12 +37,7 @@ std::string Encoding::cp2utf(const std::string& s)
 
 std::string Encoding::utf2cp(const std::string& s)
 {
-	size_t len = s.size();
-	const char* buff = s.c_str();
-	char* output = new char[len];
-	convert_utf8_to_windows1251(buff, output, len);
-	std::string ns(output);
-	return ns;
+        return s;
 }
 
 bool Encoding::convert_utf8_to_windows1251(const char* utf8, char* windows1251, size_t n)
