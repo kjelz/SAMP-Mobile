@@ -121,7 +121,7 @@ void Plugin::MainLoop()
 
     
     //
-    if(MicroIcon::IsShowed())
+    if(MicType == 1 || MicroIcon::IsShowed())
     {
         if (MicType == 1)
         {
