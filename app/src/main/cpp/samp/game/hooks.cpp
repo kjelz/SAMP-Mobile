@@ -451,6 +451,7 @@ void Render2dStuff()
 
 /* =============================================================================== */
 
+static int g_nWaypointBlipId = -1; volatile bool g_bClearGpsRoute = false;
 int (*CRadar__SetCoordBlip)(int r0, float X, float Y, float Z, int r4, int r5, char* name);
 int CRadar__SetCoordBlip_hook(int r0, float X, float Y, float Z, int r4, int r5, char* name)
 {
@@ -467,7 +468,7 @@ int CRadar__SetCoordBlip_hook(int r0, float X, float Y, float Z, int r4, int r5,
 		pNetGame->GetRakClient()->RPC(&RPC_MapMarker, &bsSend, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
 	}
 
-	return CRadar__SetCoordBlip(r0, X, Y, Z, r4, r5, name);
+	int ret = CRadar__SetCoordBlip(r0, X, Y, Z, r4, r5, name); if (name && !strncmp(name, "CODEWAY", 7)) g_nWaypointBlipId = ret; return ret;
 }
 
 /* =============================================================================== */
@@ -1502,7 +1503,7 @@ void CRadar_ClearBlip_hook(uint32_t a2)
 	}
 	else
 	{
-		CRadar_ClearBlip(a2);
+		CRadar_ClearBlip(a2); if (g_nWaypointBlipId != -1 && ((int)a2 == g_nWaypointBlipId || (uint16_t)a2 == (uint16_t)g_nWaypointBlipId)) { g_nWaypointBlipId = -1; if (pGame) pGame->m_bCheckpointsEnabled = false; g_bClearGpsRoute = true; }
 	}
 }
 

@@ -13,7 +13,7 @@ bool Samp::Init() noexcept
     Samp::loadCallbacks.clear();
     Samp::exitCallbacks.clear();
 
-    Samp::loadStatus = false;
+    Samp::loadStatus = true;
 
     LogVoice("[dbg:samp:init] : module initialized");
 
