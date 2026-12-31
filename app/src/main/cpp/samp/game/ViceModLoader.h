@@ -9,7 +9,7 @@
 #include <string>
 #include <unordered_map>
 #include "../main.h"
-#include "../util/CJavaWrapper.h"
+#include "../java/jniutil.h"
 #include "RW/RenderWare.h"
 
 extern JavaVM* javaVM;
