@@ -158,6 +158,12 @@ void GetMiniRadarRect(float& rx, float& ry, float& rw, float& rh)
     ry = ds.y * 0.025f;             // sát mép trên
 }
 
+#include "ViceModLoader.h"
+static RwTexture* (*TextureDatabaseRuntime__GetTexture_orig)(const char* name) = nullptr;
+static RwTexture* TextureDatabaseRuntime__GetTexture_hook(const char* name) {
+    if (RwTexture* mod = ViceModLoader::TryGetTexture(name)) return mod;
+    return TextureDatabaseRuntime__GetTexture_orig ? TextureDatabaseRuntime__GetTexture_orig(name) : nullptr;
+}
 void (*CRadar__TransformRadarPointToScreenSpace)(CVector2D& out, const CVector2D& in);
 void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector2D& in)
 {
@@ -2170,6 +2176,7 @@ void InstallHooks()
     CHook::InlineHook("_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_", &CRadar__TransformRadarPointToScreenSpace_hook, &CRadar__TransformRadarPointToScreenSpace);
     CHook::InlineHook("_ZN6CRadar15LimitRadarPointER9CVector2D", &CRadar__LimitRadarPoint_hook, &CRadar__LimitRadarPoint);
     CHook::InlineHook("_ZN6CRadar13DrawRadarMaskEv", &CRadar__DrawRadarMask_hook, &CRadar__DrawRadarMask);
+    CHook::InlineHook("_ZN22TextureDatabaseRuntime10GetTextureEPKc", &TextureDatabaseRuntime__GetTexture_hook, &TextureDatabaseRuntime__GetTexture_orig);
 #if !VER_x32
     CHook::InlineHook("_ZN12CWidgetRadar10IsHeldDownEv", &CWidgetRadar__IsHeldDown_hook, &CWidgetRadar__IsHeldDown);
     CHook::Redirect("_ZN21CAEVehicleAudioEntity23GetVehicleAudioSettingsEs", &CAEVehicleAudioEntity__GetVehicleAudioSettings_vice);
