@@ -161,7 +161,7 @@ void Plugin::MainLoop()
 
                         if (!Plugin::recordBusy)
                         {
-                            Plugin::recordStatus = false;
+                            Plugin::recordStatus = false; Record::StopRecording();
                         }
 
                         SV::ReleaseKeyPacket releaseKeyPacket{};
@@ -306,7 +306,7 @@ void Plugin::PluginConnectHandler(SV::ConnectPacket& connectStruct)
 {
     connectStruct.signature = SV::kSignature;
     connectStruct.version = SV::kVersion;
-    connectStruct.micro = Record::HasMicro();
+    connectStruct.micro = true;
 }
 
 bool Plugin::PluginInitHandler(const SV::PluginInitPacket& initPacket)

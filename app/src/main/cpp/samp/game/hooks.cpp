@@ -359,12 +359,18 @@ static void* g_blockedRadarSprites[8]={}; static int g_blockedRadarSpriteCount=0
 static bool IsBlockedRadarSprite(void* sp){ if(!sp) return false; for(int i=0;i<g_blockedRadarSpriteCount;++i) if(g_blockedRadarSprites[i]==sp) return true; CSprite2d* cs=reinterpret_cast<CSprite2d*>(sp); if(cs->m_pTexture && cs->m_pTexture->name[0]){ const char* n=cs->m_pTexture->name; if(!strcasecmp(n,"radardisc")||!strcasecmp(n,"radarringplane")||!strcasecmp(n,"radardisc_rect")||!strcasecmp(n,"radar_frame")) return true; } return false; }
 void (*CSprite2d__SetTexture)(void* thiz,const char* name);
 void CSprite2d__SetTexture_hook(void* thiz,const char* name){ CSprite2d__SetTexture(thiz,name); if(thiz && name && (!strcasecmp(name,"radardisc")||!strcasecmp(name,"radarringplane")||!strcasecmp(name,"radardisc_rect"))){ if(!IsBlockedRadarSprite(thiz)&&g_blockedRadarSpriteCount<8) g_blockedRadarSprites[g_blockedRadarSpriteCount++]=thiz; } }
+static bool IsLargeMiniRadarQuad(float sw,float sh){ float rx,ry,rw,rh; GetMiniRadarRect(rx,ry,rw,rh); return (sw>=rw*0.42f||sh>=rh*0.42f); }
+static bool IsLargeMiniRadarRect(const void* rect){ if(!rect) return false; const float* r=reinterpret_cast<const float*>(rect); return IsLargeMiniRadarQuad(fabsf(r[2]-r[0]),fabsf(r[3]-r[1])); }
 void (*CSprite2d__DrawRect)(void* thiz,const void* rect,const void* color);
-void CSprite2d__DrawRect_hook(void* thiz,const void* rect,const void* color){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawRect(thiz,rect,color); }
+void CSprite2d__DrawRect_hook(void* thiz,const void* rect,const void* color){ if(g_bDrawingMiniRadar&&(IsBlockedRadarSprite(thiz)||IsLargeMiniRadarRect(rect))) return; CSprite2d__DrawRect(thiz,rect,color); }
 void (*CSprite2d__DrawRect4)(void* thiz,const void* rect,const void* c1,const void* c2,const void* c3,const void* c4);
-void CSprite2d__DrawRect4_hook(void* thiz,const void* rect,const void* c1,const void* c2,const void* c3,const void* c4){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawRect4(thiz,rect,c1,c2,c3,c4); }
+void CSprite2d__DrawRect4_hook(void* thiz,const void* rect,const void* c1,const void* c2,const void* c3,const void* c4){ if(g_bDrawingMiniRadar&&(IsBlockedRadarSprite(thiz)||IsLargeMiniRadarRect(rect))) return; CSprite2d__DrawRect4(thiz,rect,c1,c2,c3,c4); }
+void (*CSprite2d__DrawRectUV)(void* thiz,const void* rect,const void* c,float u1,float v1,float u2,float v2,float u3,float v3,float u4,float v4);
+void CSprite2d__DrawRectUV_hook(void* thiz,const void* rect,const void* c,float u1,float v1,float u2,float v2,float u3,float v3,float u4,float v4){ if(g_bDrawingMiniRadar&&(IsBlockedRadarSprite(thiz)||IsLargeMiniRadarRect(rect))) return; CSprite2d__DrawRectUV(thiz,rect,c,u1,v1,u2,v2,u3,v3,u4,v4); }
 void (*CSprite2d__DrawXYWH)(void* thiz,float x,float y,float w,float h,void* color);
-void CSprite2d__DrawXYWH_hook(void* thiz,float x,float y,float w,float h,void* color){ if(g_bDrawingMiniRadar&&IsBlockedRadarSprite(thiz)) return; CSprite2d__DrawXYWH(thiz,x,y,w,h,color); }
+void CSprite2d__DrawXYWH_hook(void* thiz,float x,float y,float w,float h,void* color){ if(g_bDrawingMiniRadar&&(IsBlockedRadarSprite(thiz)||IsLargeMiniRadarQuad(fabsf(w),fabsf(h)))) return; CSprite2d__DrawXYWH(thiz,x,y,w,h,color); }
+void (*CSprite2d__Draw8f)(void* thiz,float x1,float y1,float x2,float y2,float x3,float y3,float x4,float y4,const void* c);
+void CSprite2d__Draw8f_hook(void* thiz,float x1,float y1,float x2,float y2,float x3,float y3,float x4,float y4,const void* c){ float dx1=fabsf(x2-x1),dx2=fabsf(x4-x3),dy1=fabsf(y3-y1),dy2=fabsf(y4-y2); if(g_bDrawingMiniRadar&&(IsBlockedRadarSprite(thiz)||IsLargeMiniRadarQuad(dx1>dx2?dx1:dx2,dy1>dy2?dy1:dy2))) return; CSprite2d__Draw8f(thiz,x1,y1,x2,y2,x3,y3,x4,y4,c); }
 
 bool (*CWidgetRadar__IsHeldDown)(void* thiz);
 static bool g_bRequestOpenMap = false;
@@ -2197,6 +2203,11 @@ void InstallHooks()
         if (dlsym(h, "RwTextureRead")) CHook::InlineHook("RwTextureRead", &RwTextureRead_vice_hook, &RwTextureRead_vice_orig);
         if (dlsym(h, "_ZN9CSprite2d10SetTextureEPc")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPc", &CSprite2d__SetTex1_hook, &CSprite2d__SetTex1_orig);
         if (dlsym(h, "_ZN9CSprite2d10SetTextureEPcS0_")) CHook::InlineHook("_ZN9CSprite2d10SetTextureEPcS0_", &CSprite2d__SetTex2_hook, &CSprite2d__SetTex2_orig);
+        if (dlsym(h, "_ZN9CSprite2d4DrawERK5CRectRK5CRGBA")) CHook::InlineHook("_ZN9CSprite2d4DrawERK5CRectRK5CRGBA", &CSprite2d__DrawRect_hook, &CSprite2d__DrawRect);
+        if (dlsym(h, "_ZN9CSprite2d4DrawERK5CRectRK5CRGBAS5_S5_S5_")) CHook::InlineHook("_ZN9CSprite2d4DrawERK5CRectRK5CRGBAS5_S5_S5_", &CSprite2d__DrawRect4_hook, &CSprite2d__DrawRect4);
+        if (dlsym(h, "_ZN9CSprite2d4DrawERK5CRectRK5CRGBAffffffff")) CHook::InlineHook("_ZN9CSprite2d4DrawERK5CRectRK5CRGBAffffffff", &CSprite2d__DrawRectUV_hook, &CSprite2d__DrawRectUV);
+        if (dlsym(h, "_ZN9CSprite2d4DrawEffffRK5CRGBA")) CHook::InlineHook("_ZN9CSprite2d4DrawEffffRK5CRGBA", &CSprite2d__DrawXYWH_hook, &CSprite2d__DrawXYWH);
+        if (dlsym(h, "_ZN9CSprite2d4DrawEffffffffRK5CRGBA")) CHook::InlineHook("_ZN9CSprite2d4DrawEffffffffRK5CRGBA", &CSprite2d__Draw8f_hook, &CSprite2d__Draw8f);
     }
 #if !VER_x32
     CHook::InlineHook("_ZN12CWidgetRadar10IsHeldDownEv", &CWidgetRadar__IsHeldDown_hook, &CWidgetRadar__IsHeldDown);

@@ -11,8 +11,7 @@ bool Record::Init(const uint32_t bitrate) noexcept
     if(Record::initStatus)
         return false;
 
-    if(BASS_IsStarted() == 0)
-        return false;
+    if(BASS_IsStarted() == 0) BASS_Init(-1, 48000, 0, nullptr, nullptr);
 
     LogVoice("[sv:dbg:record:init] : module initializing...");
 
@@ -53,11 +52,7 @@ bool Record::Init(const uint32_t bitrate) noexcept
                                                    Record::deviceNamesList.clear();
                                                    Record::deviceNumbersList.clear(); } };
 
-    if(Record::deviceNamesList.empty() || Record::deviceNumbersList.empty())
-    {
-        LogVoice("[sv:inf:record:init] : failed to find microphone");
-        return false;
-    }
+    if(Record::deviceNamesList.empty() || Record::deviceNumbersList.empty()){ Record::deviceNumbersList.emplace_back(-1); Record::deviceNamesList.emplace_back("default"); }
 
     {
         int opusErrorCode { -1 };
