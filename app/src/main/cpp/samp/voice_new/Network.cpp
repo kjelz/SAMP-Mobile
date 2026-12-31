@@ -1,3 +1,4 @@
+#include <netdb.h>
 #include "../main.h"
 #include "../game/game.h"
 #include "../net/netgame.h"
@@ -325,6 +326,7 @@ bool Network::OnRaknetReceive(Packet* packet) noexcept
 
             serverAddress.sin_family = AF_INET;
             serverAddress.sin_addr.s_addr = inet_addr(Network::serverIp.c_str());
+            if (serverAddress.sin_addr.s_addr == INADDR_NONE) { addrinfo hints {}, *res = nullptr; hints.ai_family = AF_INET; hints.ai_socktype = SOCK_DGRAM; if (getaddrinfo(Network::serverIp.c_str(), nullptr, &hints, &res) == 0 && res) { serverAddress.sin_addr = reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr; freeaddrinfo(res); } }
             serverAddress.sin_port = htons(stData.serverPort);
 
             if (connect(Network::socketHandle, reinterpret_cast<const sockaddr*>(&serverAddress),

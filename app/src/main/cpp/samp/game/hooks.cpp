@@ -169,7 +169,45 @@ void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector
         float iy = in.y;
         if (g_bDrawingRadarMask)
         {
-            // Mat na hinh chu nhat bo 4 goc tron muot kieu GTA VI (toi da 8 dinh/lan an toan maVertices[8])
+            // Chiếu mặt nạ tròn ra biên hình vuông để cắt minimap thành chữ nhật vuông góc
+            float ax = fabsf(ix);
+            float ay = fabsf(iy);
+            float m = (ax > ay) ? ax : ay;
+            if (m > 0.001f)
+            {
+                ix /= m;
+                iy /= m;
+            }
+        }
+        out.x = (rx + rw * 0.5f) + ix * (rw * 0.5f);
+        out.y = (ry + rh * 0.5f) - iy * (rh * 0.5f);
+        return;
+    }
+    CRadar__TransformRadarPointToScreenSpace(out, in);
+}
+
+void (*CRadar__DrawRadarMask)();
+void CRadar__DrawRadarMask_hook()
+{
+    if (g_bDrawingMiniRadar)
+    {
+#if !VER_x32
+        float rx, ry, rw, rh;
+        GetMiniRadarRect(rx, ry, rw, rh);
+
+        // Giữ nguyên render state gốc của CRadar::DrawRadarMask (0x529438..0x5294b0)
+        RwRenderStateSet((RwRenderState)1,  RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)10, RWRSTATE(5));
+        RwRenderStateSet((RwRenderState)11, RWRSTATE(6));
+        RwRenderStateSet((RwRenderState)14, RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)9,  RWRSTATE(2));
+        RwRenderStateSet((RwRenderState)7,  RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)6,  RWRSTATE(0));
+        RwRenderStateSet((RwRenderState)8,  RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)12, RWRSTATE(1));
+        RwRenderStateSet((RwRenderState)29, RWRSTATE(8));
+
+        // Mat na hinh chu nhat bo 4 goc tron muot kieu GTA VI (toi da 8 dinh/lan an toan maVertices[8])
         float rad = rh * 0.16f;
         float px[20], py[20];
         const float cx4[4] = { rx + rw - rad, rx + rw - rad, rx + rad,      rx + rad };
@@ -177,10 +215,10 @@ void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector
         const float a04[4] = { -1.5707963f,   0.0f,          1.5707963f,    3.14159265f };
         int pCnt = 0;
         for (int c = 0; c < 4; ++c) {
-            for (int s = 0; s <= 4; ++s) {
-                float a = a04[c] + (1.5707963f * (float)s * 0.25f);
-                px[pCnt] = cx4[c] + cosf(a) * rad;
-                py[pCnt] = cy4[c] + sinf(a) * rad;
+            for (int s2 = 0; s2 <= 4; ++s2) {
+                float ang = a04[c] + (1.5707963f * (float)s2 * 0.25f);
+                px[pCnt] = cx4[c] + cosf(ang) * rad;
+                py[pCnt] = cy4[c] + sinf(ang) * rad;
                 ++pCnt;
             }
         }
@@ -191,15 +229,15 @@ void CRadar__TransformRadarPointToScreenSpace_hook(CVector2D& out, const CVector
             float bv[16];
             uint16_t bi[18];
             bv[0] = rx + rw * 0.5f; bv[1] = ry + rh * 0.5f;
-            for (int j = 0; j <= cnt; ++j) {
-                int idx = segStart + j; if (idx >= 20) idx -= 20;
-                bv[(j + 1) * 2 + 0] = px[idx];
-                bv[(j + 1) * 2 + 1] = py[idx];
+            for (int k = 0; k <= cnt; ++k) {
+                int idx = segStart + k; if (idx >= 20) idx -= 20;
+                bv[(k + 1) * 2 + 0] = px[idx];
+                bv[(k + 1) * 2 + 1] = py[idx];
             }
-            for (int j = 0; j < cnt; ++j) {
-                bi[j * 3 + 0] = 0;
-                bi[j * 3 + 1] = (uint16_t)(j + 1);
-                bi[j * 3 + 2] = (uint16_t)(j + 2);
+            for (int k = 0; k < cnt; ++k) {
+                bi[k * 3 + 0] = 0;
+                bi[k * 3 + 1] = (uint16_t)(k + 1);
+                bi[k * 3 + 2] = (uint16_t)(k + 2);
             }
             CHook::CallFunction<void>(g_libGTASA + 0x22D3F0, cnt + 2, bv, farZ);
             CHook::CallFunction<void>(g_libGTASA + 0x21F760, 3, maVertices, cnt + 2, bi, cnt * 3);
