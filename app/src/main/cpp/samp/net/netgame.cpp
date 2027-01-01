@@ -42,7 +42,8 @@ static void ViceClothes_Apply(CPlayerPool* pPool, uint16_t subjectId, uint8_t sl
     }
     if (fnSetTexMod && fnRebuild) {
         fnSetTexMod((void*)pPed->m_pPed->m_pPlayerData->m_pPedClothesDesc, txd.c_str(), dff.c_str(), (int)slot);
-        fnRebuild((void*)pPed->m_pPed, false);
+        float* st=(float*)((char*)pPed->m_pPed->m_pPlayerData->m_pPedClothesDesc+0x70); st[0]=0.0f; st[1]=0.0f;
+        fnRebuild((void*)pPed->m_pPed, true);
     }
 }
 
